@@ -30,7 +30,13 @@ int main() {
   assert(xb::refusal_reason(0x01000000) != nullptr);
 
   const uint32_t payload = 0x12345678;
-  xb::Bytes frame = xb::build_frame(20501, &payload, 1, nullptr, 0, 2);
+  xb::Bytes frame = xb::build_frame(20501, &payload, 1);
+  // Convert the command-shaped test frame into the machine notification header.
+  frame[1] = 0x02;
+  frame[2] = 0x07;
+  const uint16_t crc = xb::crc16(frame.data(), frame.size() - 2);
+  frame[frame.size() - 2] = static_cast<uint8_t>(crc & 0xFF);
+  frame[frame.size() - 1] = static_cast<uint8_t>(crc >> 8);
   xb::Assembler assembler;
   int received = 0;
   auto collect = [&](const xb::Bytes &) { ++received; };
