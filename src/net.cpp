@@ -40,8 +40,13 @@ size_t g_upd_total = 0, g_upd_written = 0;
 uint8_t g_upd_probe[2];
 
 struct Lock {
-  Lock() { xSemaphoreTake(mtx, portMAX_DELAY); }
-  ~Lock() { xSemaphoreGive(mtx); }
+  bool held = false;
+  Lock() {
+    if (mtx) held = xSemaphoreTake(mtx, portMAX_DELAY) == pdTRUE;
+  }
+  ~Lock() {
+    if (held && mtx) xSemaphoreGive(mtx);
+  }
 };
 
 void set_err(const char *e) {
@@ -292,8 +297,18 @@ void net_task(void *) {
 namespace net {
 
 void begin() {
+  if (g_ready) return;
   mtx = xSemaphoreCreateMutex();
-  prefs.begin("panel", false);
+  if (!mtx) {
+    Serial.println("[wifi] mutex allocation failed; networking disabled");
+    return;
+  }
+  if (!prefs.begin("panel", false)) {
+    Serial.println("[wifi] preferences initialization failed; networking disabled");
+    vSemaphoreDelete(mtx);
+    mtx = nullptr;
+    return;
+  }
   g_pref_clock = prefs.getBool("clock", true);
   g_pref_night = prefs.getBool("night", false);
   g_pref_sleep = prefs.getInt("sleep", 3);
@@ -305,7 +320,15 @@ void begin() {
   WiFi.onEvent(on_wifi_event);
   if (g_ssid[0]) g_join_req = true;
   else WiFi.mode(WIFI_OFF);
-  xTaskCreatePinnedToCore(net_task, "net", 8192, nullptr, 2, nullptr, 0);
+  if (xTaskCreatePinnedToCore(net_task, "net", 8192, nullptr, 2, nullptr, 0) != pdPASS) {
+    Serial.println("[wifi] task creation failed; networking disabled");
+    prefs.end();
+    vSemaphoreDelete(mtx);
+    mtx = nullptr;
+    g_state = Wifi::Off;
+    return;
+  }
+  g_ready = true;
 }
 
 Wifi state() { return g_state; }
@@ -315,6 +338,7 @@ const char *hostname() { return g_host; }
 bool has_saved_network() { return g_ssid[0] != 0; }
 
 void join(const char *s, const char *p) {
+  if (!g_ready || !s || !*s) return;
   {
     Lock l;
     strlcpy(g_ssid, s, sizeof g_ssid);
@@ -326,14 +350,16 @@ void join(const char *s, const char *p) {
   g_join_req = true;
 }
 
-void forget() { g_forget_req = true; }
+void forget() { if (g_ready) g_forget_req = true; }
 
 void scan_start() {
+  if (!g_ready) return;
   g_scan_running = true;
   g_scan_req = true;
 }
 bool scan_running() { return g_scan_running; }
 int scan_results(Ap *out, int max) {
+  if (!g_ready || !out || max <= 0) return 0;
   Lock l;
   int n = min(max, g_n_aps);
   memcpy(out, g_aps, n * sizeof(Ap));
