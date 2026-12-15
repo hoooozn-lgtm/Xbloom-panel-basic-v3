@@ -33,6 +33,22 @@ jobs:
       - name: Build CrowPanel Basic 5.0 V3.0
         run: pio run -e crowpanel-basic-50-v3
 
+      - name: Verify firmware fits the Basic V3 partition
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          app = Path(".pio/build/crowpanel-basic-50-v3/firmware.bin")
+          factory = Path(".pio/build/crowpanel-basic-50-v3/firmware.factory.bin")
+          app_limit = 0x350000
+          if not app.is_file() or not factory.is_file():
+              raise SystemExit("Required firmware image is missing")
+          print(f"Application image: {app.stat().st_size} bytes")
+          print(f"Factory image: {factory.stat().st_size} bytes")
+          print(f"Factory app partition limit: {app_limit} bytes")
+          if app.stat().st_size > app_limit:
+              raise SystemExit("Application image exceeds the factory partition")
+          PY
+
       - name: Upload firmware and build metadata
         if: success()
         uses: actions/upload-artifact@v4
@@ -40,6 +56,10 @@ jobs:
           name: crowpanel-basic-50-v3-firmware
           path: |
             .pio/build/crowpanel-basic-50-v3/firmware.bin
+            .pio/build/crowpanel-basic-50-v3/firmware.factory.bin
+            .pio/build/crowpanel-basic-50-v3/bootloader.bin
+            .pio/build/crowpanel-basic-50-v3/partitions.bin
+            .pio/build/crowpanel-basic-50-v3/boot_app0.bin
             .pio/build/crowpanel-basic-50-v3/firmware.elf
           if-no-files-found: error
           retention-days: 14
