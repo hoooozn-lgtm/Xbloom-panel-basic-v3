@@ -305,7 +305,7 @@ const char *refusal_reason(uint32_t code) {
   if (code & (0x000100 | 0x000200 | 0x000400 | 0x004000 | 0x010000 | 0x020000 | 0x040000 |
               0x080000 | 0x800000))
     return "Machine busy";
-  return nullptr;
+  return "Machine refused command (unknown refusal code)";
 }
 
 const char *activity_name(uint32_t a) {
