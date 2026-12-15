@@ -33,6 +33,7 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
   // LVGL DIRECT mode supplies the invalidated rectangle. Sending the entire
   // framebuffer at (0,0) for every partial flush corrupts/duplicates regions.
   if (area && rgb_panel) {
+    if (lv_display_flush_is_last(disp) && vsync_sem) (void)xSemaphoreTake(vsync_sem, 0);
     const esp_err_t err = esp_lcd_panel_draw_bitmap(
         rgb_panel, area->x1, area->y1, area->x2 + 1, area->y2 + 1, px);
     if (err != ESP_OK) {
