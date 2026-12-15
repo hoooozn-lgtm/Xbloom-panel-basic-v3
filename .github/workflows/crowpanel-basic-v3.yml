@@ -57,14 +57,14 @@ jobs:
           import hashlib
           digest = hashlib.sha256(app.read_bytes()).hexdigest()
           Path(".pio/build/crowpanel-basic-50-v3/firmware.sha256").write_text(
-              f"{digest}  firmware.bin\\n", encoding="utf-8")
+              f"{digest}  firmware.bin\n", encoding="utf-8")
           Path(".pio/build/crowpanel-basic-50-v3/build-info.txt").write_text(
-              "Board: Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)\\n"
-              "MCU: ESP32-S3-WROOM-1-N4R8\\n"
-              "Flash: 4MB\\nPSRAM: 8MB OPI\\n"
-              f"Firmware size: {app.stat().st_size} bytes\\n"
-              f"Factory partition limit: {app_limit} bytes\\n"
-              f"SHA256: {digest}\\n", encoding="utf-8")
+              "Board: Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)\n"
+              "MCU: ESP32-S3-WROOM-1-N4R8\n"
+              "Flash: 4MB\nPSRAM: 8MB OPI\n"
+              f"Firmware size: {app.stat().st_size} bytes\n"
+              f"Factory partition limit: {app_limit} bytes\n"
+              f"SHA256: {digest}\n", encoding="utf-8")
           PY
 
       - name: Upload firmware and build metadata
