@@ -179,11 +179,11 @@ void show(lv_obj_t *o, bool on) {
   else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
-void post(BleCmdType t, int a = 0, int b = 0, double x = 0, double y = 0, double z = 0) {
+bool post(BleCmdType t, int a = 0, int b = 0, double x = 0, double y = 0, double z = 0) {
   BleCmd c;
   c.type = t;
   c.a = a; c.b = b; c.x = x; c.y = y; c.z = z;
-  ble_link::post(c);
+  return ble_link::post(c);
 }
 
 void fmt_time(char *buf, size_t n, uint32_t ms) {
@@ -1436,8 +1436,8 @@ void refresh_detail() {
 void on_start(lv_event_t *) {
   if (link != LinkState::Connected) return show_toast("Not connected to the xBloom");
   if (active == cur) {
-    if (flow == Flow::Brewing) post(BleCmdType::Pause);
-    else if (flow == Flow::Paused) post(BleCmdType::Resume);
+    if (flow == Flow::Brewing && !post(BleCmdType::Pause)) show_toast("Bluetooth command queue is busy");
+    else if (flow == Flow::Paused && !post(BleCmdType::Resume)) show_toast("Bluetooth command queue is busy");
     else if (flow == Flow::Loaded) show(modal, true);
     return;
   }
@@ -1506,8 +1506,10 @@ void build_grinder() {
   round_button(scr_grinder, MOD_RIGHT_X + (MOD_RIGHT_W - d) / 2, MOD_TOP + (MOD_BOTTOM - MOD_TOP - d) / 2, d,
                LV_SYMBOL_PLAY, &lv_font_montserrat_28, &gr_play_icon, [](lv_event_t *) {
                  if (link != LinkState::Connected) return show_toast("Not connected to the xBloom");
-                 grinding = !grinding;
-                 post(grinding ? BleCmdType::GrinderStart : BleCmdType::GrinderStop, g_size, g_rpm);
+                 const bool start = !grinding;
+                 if (!post(start ? BleCmdType::GrinderStart : BleCmdType::GrinderStop, g_size, g_rpm))
+                   return show_toast("Bluetooth command queue is busy");
+                 grinding = start;
                  set_text(gr_play_icon, grinding ? LV_SYMBOL_STOP : LV_SYMBOL_PLAY);
                });
 }
@@ -1567,14 +1569,14 @@ void build_brewer() {
   round_button(scr_brewer, MOD_RIGHT_X + (MOD_RIGHT_W - d) / 2, MOD_BOTTOM - d, d, LV_SYMBOL_PLAY,
                &lv_font_montserrat_28, &br_play_icon, [](lv_event_t *) {
                  if (link != LinkState::Connected) return show_toast("Not connected to the xBloom");
-                 pouring = !pouring;
-                 if (pouring) {
-                   pour_start_ms = millis();
-                   post(BleCmdType::BrewerStart, xb::pattern_to_byte(b_pattern), 0, b_flow, b_volume,
-                        xb::temp_display_to_wire(b_temp));
-                 } else {
-                   post(BleCmdType::BrewerStop);
-                 }
+                 const bool start = !pouring;
+                 const bool queued = start
+                     ? post(BleCmdType::BrewerStart, xb::pattern_to_byte(b_pattern), 0, b_flow, b_volume,
+                            xb::temp_display_to_wire(b_temp))
+                     : post(BleCmdType::BrewerStop);
+                 if (!queued) return show_toast("Bluetooth command queue is busy");
+                 if (start) pour_start_ms = millis();
+                 pouring = start;
                  set_text(br_play_icon, pouring ? LV_SYMBOL_STOP : LV_SYMBOL_PLAY);
                });
 }
