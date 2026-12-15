@@ -38,6 +38,7 @@ double Recipe::total_water() const {
 const char *validate(const Recipe &r) {
   if (r.n_pours < 1 || r.n_pours > MAX_POURS) return "1-9 pours required";
   if (r.cup_type < 1 || r.cup_type > 4) return "bad cup type";
+  if (!std::isfinite(r.dose_g)) return "dose must be a finite number";
   static const double dose_min[5] = {0, 15, 5, 5, 1};
   static const double dose_max[5] = {0, 15, 18, 25, 5};
   if (r.dose_g < dose_min[r.cup_type] || r.dose_g > dose_max[r.cup_type]) return "dose out of range for cup";
@@ -47,9 +48,9 @@ const char *validate(const Recipe &r) {
   }
   for (int i = 0; i < r.n_pours; ++i) {
     const Pour &p = r.pours[i];
-    if (p.volume_ml < 0 || p.volume_ml > 240) return "pour volume must be 0-240 ml";
-    if (p.temp_c < 20 || p.temp_c > 98) return "temperature must be 20-98 C";
-    if (p.flow < 3.0 - 1e-9 || p.flow > 3.5 + 1e-9) return "flow must be 3.0-3.5";
+    if (!std::isfinite(p.volume_ml) || p.volume_ml < 0 || p.volume_ml > 240) return "pour volume must be 0-240 ml";
+    if (!std::isfinite(p.temp_c) || p.temp_c < 20 || p.temp_c > 98) return "temperature must be 20-98 C";
+    if (!std::isfinite(p.flow) || p.flow < 3.0 - 1e-9 || p.flow > 3.5 + 1e-9) return "flow must be 3.0-3.5";
     if (p.pause_s > 59) return "pause must be 0-59 s";
     if (p.pattern < 1 || p.pattern > 3) return "bad pattern";
   }
