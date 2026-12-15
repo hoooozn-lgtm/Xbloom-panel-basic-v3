@@ -2256,10 +2256,8 @@ void set_link(LinkState s, const char *name) {
   lv_obj_update_layout(home_dot);
   lv_obj_set_x(home_status, lv_obj_get_x(home_dot) + 10 + 8);
   set_text_color(sb_bt, hex(ok ? TEXT : MUTED), 0);
-  if (!ok) {
-    if (flow != Flow::Idle) { flow = Flow::Idle; active = 0; dotfx::brew_hide(); intro_for = 0; }
-    grinding = pouring = false;
-  }
+  // A BLE disconnect is not evidence that the machine stopped. Keep the
+  // active recipe/module state until the machine reports a real end event.
   refresh_detail();
 }
 
