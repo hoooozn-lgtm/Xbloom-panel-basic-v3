@@ -1,0 +1,17 @@
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/CMakeFiles/sim.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/CMakeFiles/edit_cache.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/CMakeFiles/rebuild_cache.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/CMakeFiles/list_install_components.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/CMakeFiles/install.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/CMakeFiles/install/local.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/CMakeFiles/install/strip.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/lvgl/CMakeFiles/lvgl.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/lvgl/CMakeFiles/lvgl_thorvg.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/lvgl/CMakeFiles/lvgl_examples.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/lvgl/CMakeFiles/lvgl_demos.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/lvgl/CMakeFiles/edit_cache.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/lvgl/CMakeFiles/rebuild_cache.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/lvgl/CMakeFiles/list_install_components.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/lvgl/CMakeFiles/install.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/lvgl/CMakeFiles/install/local.dir
+C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/lvgl/CMakeFiles/install/strip.dir
