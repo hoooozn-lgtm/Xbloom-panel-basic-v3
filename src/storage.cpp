@@ -16,9 +16,11 @@ bool begin() {
   state.end();
 
   if (LittleFS.begin(false, "/fs", 5, "spiffs")) {
-    if (!initialized && state.begin("panel_fs", false)) {
-      state.putBool("initialized", true);
+    if (!initialized) {
+      if (!state.begin("panel_fs", false)) return false;
+      const bool marked = state.putBool("initialized", true);
       state.end();
+      if (!marked) return false;
     }
     return true;
   }
@@ -32,9 +34,9 @@ bool begin() {
   Serial.println("[storage] first-use filesystem format");
   if (!LittleFS.format() || !LittleFS.begin(false, "/fs", 5, "spiffs")) return false;
   if (!state.begin("panel_fs", false)) return false;
-  state.putBool("initialized", true);
+  const bool marked = state.putBool("initialized", true);
   state.end();
-  return true;
+  return marked;
 }
 
 bool read(const char *path, std::string &out) {
