@@ -203,6 +203,10 @@ void run_cmd(const BleCmd &c) {
 
 const NimBLEAdvertisedDevice *scan_for_xbloom() {
   NimBLEScan *scan = NimBLEDevice::getScan();
+  if (!scan) {
+    Serial.println("[ble] scan interface unavailable");
+    return nullptr;
+  }
   scan->setActiveScan(true);
   scan->setInterval(100);
   scan->setWindow(90);
@@ -216,8 +220,13 @@ const NimBLEAdvertisedDevice *scan_for_xbloom() {
 }
 
 bool connect_to(const NimBLEAdvertisedDevice *dev) {
+  if (!dev) return false;
   if (!g_client) {
     g_client = NimBLEDevice::createClient();
+    if (!g_client) {
+      Serial.println("[ble] client allocation failed");
+      return false;
+    }
     g_client->setConnectionParams(12, 24, 0, 400);
     g_client->setConnectTimeout(8000);
   }
