@@ -33,6 +33,13 @@ jobs:
       - name: Build CrowPanel Basic 5.0 V3.0
         run: pio run -e crowpanel-basic-50-v3
 
+      - name: Run native xBloom protocol tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I include \
+            test_native/protocol_unit.cpp src/xbloom_protocol.cpp \
+            -o /tmp/xbloom-protocol-tests
+          /tmp/xbloom-protocol-tests
+
       - name: Verify firmware fits the Basic V3 partition
         run: |
           python - <<'PY'
@@ -47,6 +54,17 @@ jobs:
           print(f"Factory app partition limit: {app_limit} bytes")
           if app.stat().st_size > app_limit:
               raise SystemExit("Application image exceeds the factory partition")
+          import hashlib
+          digest = hashlib.sha256(app.read_bytes()).hexdigest()
+          Path(".pio/build/crowpanel-basic-50-v3/firmware.sha256").write_text(
+              f"{digest}  firmware.bin\\n", encoding="utf-8")
+          Path(".pio/build/crowpanel-basic-50-v3/build-info.txt").write_text(
+              "Board: Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)\\n"
+              "MCU: ESP32-S3-WROOM-1-N4R8\\n"
+              "Flash: 4MB\\nPSRAM: 8MB OPI\\n"
+              f"Firmware size: {app.stat().st_size} bytes\\n"
+              f"Factory partition limit: {app_limit} bytes\\n"
+              f"SHA256: {digest}\\n", encoding="utf-8")
           PY
 
       - name: Upload firmware and build metadata
@@ -61,5 +79,7 @@ jobs:
             .pio/build/crowpanel-basic-50-v3/partitions.bin
             .pio/build/crowpanel-basic-50-v3/boot_app0.bin
             .pio/build/crowpanel-basic-50-v3/firmware.elf
+            .pio/build/crowpanel-basic-50-v3/firmware.sha256
+            .pio/build/crowpanel-basic-50-v3/build-info.txt
           if-no-files-found: error
           retention-days: 14
