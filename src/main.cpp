@@ -142,8 +142,10 @@ static void bring_up_power_and_touch() {
     else Serial.println("[board] PCA9557 touch timing ready");
   }
 
-  // GPIO38 is the board's GPIO_D header. V3.0 touch reset/interrupt
-  // timing is handled by PCA9557 IO0/IO1 above; leave GPIO38 untouched.
+  // GPIO38 is the board GPIO_D / LED output. Keep it low at startup,
+  // matching Elecrow's official DIS07050H V3.0 example.
+  pinMode(38, OUTPUT);
+  digitalWrite(38, LOW);
 
   // Active-high backlight PWM on GPIO2; retain the UI's dim/clock/off states.
   if (!ledcAttach(2, 5000, 8)) Serial.println("[board] GPIO2 LEDC attach failed");
