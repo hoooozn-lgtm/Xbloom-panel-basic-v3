@@ -377,7 +377,6 @@ static size_t walk(const uint8_t *d, size_t n, const std::function<void(const By
 void Assembler::feed(const uint8_t *data, size_t len,
                      const std::function<void(const Bytes &)> &on_frame) {
   Bytes buf;
-  bool emitted = false;
   if (!pending_.empty()) {
     Bytes joined = pending_;
     joined.insert(joined.end(), data, data + len);
@@ -389,7 +388,6 @@ void Assembler::feed(const uint8_t *data, size_t len,
     pending_.clear();
     if (L && crc_ok(joined.data(), L)) {
       on_frame(Bytes(joined.begin(), joined.begin() + L));
-      emitted = true;
       buf.assign(joined.begin() + L, joined.end());
     } else {
       buf.assign(data, data + len);  // pending was junk; read this one alone
