@@ -1,10 +1,41 @@
 #include "panel_storage.h"
 
+#include <Arduino.h>
 #include <LittleFS.h>
+#include <Preferences.h>
 
 namespace storage {
 
-bool begin() { return LittleFS.begin(true, "/fs", 5, "spiffs"); }
+bool begin() {
+  Preferences state;
+  if (!state.begin("panel_fs", false)) {
+    Serial.println("[storage] cannot open filesystem state");
+    return false;
+  }
+  const bool initialized = state.getBool("initialized", false);
+  state.end();
+
+  if (LittleFS.begin(false, "/fs", 5, "spiffs")) {
+    if (!initialized && state.begin("panel_fs", false)) {
+      state.putBool("initialized", true);
+      state.end();
+    }
+    return true;
+  }
+
+  // Format only on the first boot. If a previously initialized filesystem
+  // fails to mount, preserve it for recovery instead of silently erasing data.
+  if (initialized) {
+    Serial.println("[storage] mount failed; refusing to format existing data");
+    return false;
+  }
+  Serial.println("[storage] first-use filesystem format");
+  if (!LittleFS.format() || !LittleFS.begin(false, "/fs", 5, "spiffs")) return false;
+  if (!state.begin("panel_fs", false)) return false;
+  state.putBool("initialized", true);
+  state.end();
+  return true;
+}
 
 bool read(const char *path, std::string &out) {
   if (!path) return false;
