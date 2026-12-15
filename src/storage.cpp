@@ -7,23 +7,63 @@ namespace storage {
 bool begin() { return LittleFS.begin(true, "/fs", 5, "spiffs"); }
 
 bool read(const char *path, std::string &out) {
+  if (!path) return false;
   File f = LittleFS.open(path, "r");
   if (!f) return false;
-  out.resize(f.size());
-  const size_t n = f.read((uint8_t *)&out[0], out.size());
+
+  const size_t size = f.size();
+  out.clear();
+  if (size == 0) {
+    f.close();
+    return true;
+  }
+
+  out.resize(size);
+  const size_t n = f.read(reinterpret_cast<uint8_t *>(&out[0]), size);
   f.close();
-  return n == out.size();
+  if (n != size) {
+    out.clear();
+    return false;
+  }
+  return true;
 }
 
 bool write(const char *path, const std::string &data) {
-  std::string tmp = std::string(path) + ".tmp";
+  if (!path || !*path) return false;
+
+  const std::string target(path);
+  const std::string tmp = target + ".tmp";
+  const std::string backup = target + ".bak";
+
+  LittleFS.remove(tmp.c_str());
   File f = LittleFS.open(tmp.c_str(), "w");
   if (!f) return false;
-  const bool ok = f.write((const uint8_t *)data.data(), data.size()) == data.size();
+
+  const bool written = data.empty() ||
+      f.write(reinterpret_cast<const uint8_t *>(data.data()), data.size()) == data.size();
+  f.flush();
   f.close();
-  if (!ok) return false;
-  LittleFS.remove(path);
-  return LittleFS.rename(tmp.c_str(), path);
+  if (!written) {
+    LittleFS.remove(tmp.c_str());
+    return false;
+  }
+
+  // Keep the previous good file until the replacement has been renamed in.
+  const bool had_original = LittleFS.exists(target.c_str());
+  LittleFS.remove(backup.c_str());
+  if (had_original && !LittleFS.rename(target.c_str(), backup.c_str())) {
+    LittleFS.remove(tmp.c_str());
+    return false;
+  }
+
+  if (!LittleFS.rename(tmp.c_str(), target.c_str())) {
+    if (had_original) LittleFS.rename(backup.c_str(), target.c_str());
+    LittleFS.remove(tmp.c_str());
+    return false;
+  }
+
+  if (had_original) LittleFS.remove(backup.c_str());
+  return true;
 }
 
 }  // namespace storage
