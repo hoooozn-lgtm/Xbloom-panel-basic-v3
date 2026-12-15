@@ -23,13 +23,14 @@ static esp_lcd_panel_handle_t rgb_panel = nullptr;
 static SemaphoreHandle_t vsync_sem = nullptr;
 
 static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
+  if (!vsync_sem) return false;
   BaseType_t woken = pdFALSE;
   xSemaphoreGiveFromISR(vsync_sem, &woken);
   return woken == pdTRUE;
 }
 
 static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
-  if (lv_display_flush_is_last(disp)) {
+  if (lv_display_flush_is_last(disp) && vsync_sem && rgb_panel) {
     xSemaphoreTake(vsync_sem, 0);
     if (esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px) == ESP_OK)
       xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(100));
@@ -155,6 +156,10 @@ static void bring_up_power_and_touch() {
 
 static void bring_up_display() {
   vsync_sem = xSemaphoreCreateBinary();
+  if (!vsync_sem) {
+    Serial.println("[display] VSYNC semaphore allocation failed");
+    abort();
+  }
   esp_lcd_rgb_panel_config_t cfg = {};
   cfg.clk_src = LCD_CLK_SRC_DEFAULT;
   // Elecrow Basic 5.0 V3.0 timing: 15 MHz RGB clock.
