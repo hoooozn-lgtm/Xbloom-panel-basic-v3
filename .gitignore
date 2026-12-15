@@ -3,3 +3,10 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# Generated simulator/build output
+sim-build/
+sim-build-*/
+sim-output/
+sim-deps/
+.pio/

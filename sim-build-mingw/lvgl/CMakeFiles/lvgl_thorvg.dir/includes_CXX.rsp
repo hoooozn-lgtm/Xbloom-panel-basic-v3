@@ -1,1 +1,0 @@
--I"C:/PIO/Xbloom-panel-basic-v3/sim" -I"C:/PIO/Xbloom-panel-basic-v3/sim-deps/ArduinoJson/src" -isystem "C:/PIO/Xbloom-panel-basic-v3/sim/../include" -isystem "C:/PIO/Xbloom-panel-basic-v3/sim-deps/lvgl/src/libs/thorvg" -isystem "C:/PIO/Xbloom-panel-basic-v3/sim-deps/lvgl"

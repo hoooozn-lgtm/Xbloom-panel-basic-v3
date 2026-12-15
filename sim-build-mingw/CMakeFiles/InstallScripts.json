@@ -1,8 +1,0 @@
-{
-	"InstallScripts" : 
-	[
-		"C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/cmake_install.cmake",
-		"C:/PIO/Xbloom-panel-basic-v3/sim-build-mingw/lvgl/cmake_install.cmake"
-	],
-	"Parallel" : false
-}
