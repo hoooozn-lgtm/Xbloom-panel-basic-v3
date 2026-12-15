@@ -361,16 +361,14 @@ static bool could_open(const uint8_t *d, size_t n) {
   return L && L > n;
 }
 
-// Whole frames at the start of d; returns bytes consumed.
-static size_t walk(const uint8_t *d, size_t n, const std::function<void(const Bytes &)> &cb,
-                   int &count) {
+// Whole frames at the start of d; consumes complete frames but emits only
+// checksum-valid notifications.
+static size_t walk(const uint8_t *d, size_t n, const std::function<void(const Bytes &)> &cb) {
   size_t i = 0;
-  count = 0;
   while (i < n) {
     size_t L = frame_len(d + i, n - i);
     if (!L || L > n - i) break;
-    cb(Bytes(d + i, d + i + L));
-    ++count;
+    if (crc_ok(d + i, L)) cb(Bytes(d + i, d + i + L));
     i += L;
   }
   return i;
@@ -400,12 +398,7 @@ void Assembler::feed(const uint8_t *data, size_t len,
     buf.assign(data, data + len);
   }
   if (buf.empty()) return;
-  int count = 0;
-  size_t used = walk(buf.data(), buf.size(), on_frame, count);
-  if (count == 0 && !emitted && !could_open(buf.data(), buf.size())) {
-    on_frame(buf);  // not walkable: decode whole, as a lone frame
-    return;
-  }
+  size_t used = walk(buf.data(), buf.size(), on_frame);
   if (used < buf.size()) {
     const uint8_t *rest = buf.data() + used;
     size_t rn = buf.size() - used;
