@@ -29,18 +29,16 @@ static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_e
   return woken == pdTRUE;
 }
 
-static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
-  // LVGL DIRECT mode supplies the invalidated rectangle. Sending the entire
-  // framebuffer at (0,0) for every partial flush corrupts/duplicates regions.
-  if (area && rgb_panel) {
-    if (lv_display_flush_is_last(disp) && vsync_sem) (void)xSemaphoreTake(vsync_sem, 0);
-    const esp_err_t err = esp_lcd_panel_draw_bitmap(
-        rgb_panel, area->x1, area->y1, area->x2 + 1, area->y2 + 1, px);
-    if (err != ESP_OK) {
-      Serial.printf("[display] flush failed: %s\n", esp_err_to_name(err));
-    } else if (lv_display_flush_is_last(disp) && vsync_sem) {
+static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
+  // DIRECT mode uses the two full-screen RGB framebuffers supplied by
+  // esp_lcd_rgb_panel_get_frame_buffer(). LVGL renders all invalidated areas
+  // into the back buffer and swaps only on the final flush. Select that full
+  // framebuffer once, after all areas are ready; passing a partial area here
+  // would switch buffers before the frame is complete.
+  if (lv_display_flush_is_last(disp) && vsync_sem && rgb_panel) {
+    (void)xSemaphoreTake(vsync_sem, 0);  // discard a VSYNC from the previous frame
+    if (esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px) == ESP_OK)
       (void)xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(100));
-    }
   }
   lv_display_flush_ready(disp);
 }
