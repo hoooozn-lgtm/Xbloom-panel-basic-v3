@@ -83,8 +83,12 @@ static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
   if (!pressed) swallow_touch = false;
   if (pressed && !swallow_touch) {
     data->state = LV_INDEV_STATE_PRESSED;
-    data->point.x = p.x;
-    data->point.y = p.y;
+    // Elecrow's official V3.0 GT911 example maps both axes in reverse:
+    // map(raw, 800/480, 0, 0, screen_size). Keep coordinates in bounds.
+    const uint16_t raw_x = p.x < LCD_H_RES ? p.x : LCD_H_RES - 1;
+    const uint16_t raw_y = p.y < LCD_V_RES ? p.y : LCD_V_RES - 1;
+    data->point.x = LCD_H_RES - 1 - raw_x;
+    data->point.y = LCD_V_RES - 1 - raw_y;
   } else {
     data->state = LV_INDEV_STATE_RELEASED;
   }
