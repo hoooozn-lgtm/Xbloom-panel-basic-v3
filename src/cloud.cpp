@@ -31,6 +31,7 @@ struct Job {
 };
 
 QueueHandle_t q_jobs, q_events;
+bool g_ready = false;
 Preferences prefs;
 volatile cloud::Acct g_state = cloud::Acct::SignedOut;
 volatile bool g_busy = false;
@@ -43,7 +44,9 @@ uint32_t g_last_sync_ms = 0;
 bool g_sync_after_wifi = true;
 
 void emit(cloud::Event &e) {
-  if (xQueueSend(q_events, &e, pdMS_TO_TICKS(100)) != pdTRUE && e.list) delete e.list;
+  if (!q_events || xQueueSend(q_events, &e, pdMS_TO_TICKS(100)) != pdTRUE) {
+    if (e.list) delete e.list;
+  }
 }
 void emit_simple(cloud::Ev t, const char *msg = "", uint32_t uid = 0, const char *id = "") {
   cloud::Event e;
@@ -371,8 +374,12 @@ void task(void *) {
   }
 }
 
-void post_job(const Job &j) {
-  if (xQueueSend(q_jobs, &j, pdMS_TO_TICKS(50)) != pdTRUE && j.recipe) delete j.recipe;
+bool post_job(const Job &j) {
+  if (!g_ready || !q_jobs || xQueueSend(q_jobs, &j, pdMS_TO_TICKS(50)) != pdTRUE) {
+    if (j.recipe) delete j.recipe;
+    return false;
+  }
+  return true;
 }
 
 }  // namespace
@@ -380,8 +387,16 @@ void post_job(const Job &j) {
 namespace cloud {
 
 void begin() {
+  if (g_ready) return;
   q_jobs = xQueueCreate(16, sizeof(Job));
   q_events = xQueueCreate(16, sizeof(Event));
+  if (!q_jobs || !q_events) {
+    Serial.println("[cloud] queue allocation failed; cloud features disabled");
+    if (q_jobs) vQueueDelete(q_jobs);
+    if (q_events) vQueueDelete(q_events);
+    q_jobs = q_events = nullptr;
+    return;
+  }
   prefs.begin("acct", false);
   strlcpy(g_email, prefs.getString("email", "").c_str(), sizeof g_email);
   strlcpy(g_pass, prefs.getString("pass", "").c_str(), sizeof g_pass);
@@ -392,7 +407,14 @@ void begin() {
   if (strlen(g_token) == 95) g_token[0] = 0;
   if (g_email[0] && (g_token[0] || g_pass[0])) g_state = Acct::SignedIn;
   // TLS + JSON need a roomy stack; the task's buffers mostly live in PSRAM.
-  xTaskCreatePinnedToCore(task, "cloud", 12288, nullptr, 1, nullptr, 0);
+  if (xTaskCreatePinnedToCore(task, "cloud", 12288, nullptr, 1, nullptr, 0) != pdPASS) {
+    Serial.println("[cloud] task creation failed; cloud features disabled");
+    prefs.end();
+    vQueueDelete(q_jobs); vQueueDelete(q_events);
+    q_jobs = q_events = nullptr;
+    return;
+  }
+  g_ready = true;
 }
 
 Acct state() { return g_state; }
@@ -406,9 +428,13 @@ void sign_in(const char *email, const char *password) {
   j.type = JobType::SignIn;
   strlcpy(j.a, email, sizeof j.a);
   strlcpy(j.b, password, sizeof j.b);
+  if (!post_job(j)) {
+    g_state = Acct::SignedOut;
+    set_msg("Cloud service unavailable or busy");
+    return;
+  }
   g_state = Acct::SigningIn;
   set_msg("");
-  post_job(j);
 }
 void sign_out() {
   Job j;
@@ -433,6 +459,6 @@ void remove(const char *id) {
   post_job(j);
 }
 
-bool poll(Event &e) { return xQueueReceive(q_events, &e, 0) == pdTRUE; }
+bool poll(Event &e) { return g_ready && xQueueReceive(q_events, &e, 0) == pdTRUE; }
 
 }  // namespace cloud
