@@ -17,7 +17,8 @@ const char *HOST = "xbloom-panel";
 const char *TZ_RIYADH = "<+03>-3";  // POSIX TZ: UTC+3, no daylight saving
 
 Preferences prefs;
-SemaphoreHandle_t mtx;
+SemaphoreHandle_t mtx = nullptr;
+bool g_ready = false;
 WebServer server(80);
 
 // shared state (guarded by mtx where it's more than one word)
