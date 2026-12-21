@@ -77,7 +77,6 @@ static void wake_screen() {
   set_screen(Screen::On);
 }
 
-static lv_point_t last_touch_point = {0, 0};
 static bool touch_log_down = false;
 
 static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
@@ -85,7 +84,6 @@ static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
   // It probes GT911 directly and acknowledges only fresh controller frames.
   static int16_t last_x = 0;
   static int16_t last_y = 0;
-  static bool was_pressed = false;
   const bool pressed = touch_read_point(last_x, last_y);
 
   if (pressed && screen != Screen::On) {
@@ -102,7 +100,7 @@ static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
     data->point.x = last_x;
     data->point.y = last_y;
     if (!touch_log_down) {
-      Serial.printf("[touch] GT911 x=%d y=%d\\n", last_x, last_y);
+      Serial.printf("[touch] GT911 x=%d y=%d\n", last_x, last_y);
       touch_log_down = true;
     }
   } else {
@@ -110,7 +108,6 @@ static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
     data->point.x = last_x;
     data->point.y = last_y;
   }
-  was_pressed = pressed;
   data->continue_reading = false;
 }
 
@@ -133,18 +130,6 @@ static void update_screen_power() {
 // OTA rollback is intentionally omitted: the 4MB target uses a single factory app slot.
 
 static uint32_t tick_ms() { return millis(); }
-
-static bool i2c_present(uint8_t addr) {
-  Wire.beginTransmission(addr);
-  return Wire.endTransmission() == 0;
-}
-
-static bool pca9557_write(uint8_t reg, uint8_t value) {
-  Wire.beginTransmission(0x18);
-  Wire.write(reg);
-  Wire.write(value);
-  return Wire.endTransmission() == 0;
-}
 
 static void bring_up_power_and_touch() {
   // One I2C initialization only. Elecrow's V3.0 touch driver performs the
