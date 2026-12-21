@@ -3,6 +3,7 @@ name: CrowPanel Basic V3 firmware
 on:
   push:
     branches:
+      - fix/crowpanel-touch-navigation
       - dev/crowpanel-basic-v3-stabilization
   pull_request:
     branches:
@@ -77,7 +78,6 @@ jobs:
             .pio/build/crowpanel-basic-50-v3/firmware.factory.bin
             .pio/build/crowpanel-basic-50-v3/bootloader.bin
             .pio/build/crowpanel-basic-50-v3/partitions.bin
-            .pio/build/crowpanel-basic-50-v3/boot_app0.bin
             .pio/build/crowpanel-basic-50-v3/firmware.elf
             .pio/build/crowpanel-basic-50-v3/firmware.sha256
             .pio/build/crowpanel-basic-50-v3/build-info.txt
