@@ -73,7 +73,7 @@ int d_ncols = 0;
 // module screens
 lv_obj_t *gr_weight, *gr_play_icon, *gr_use, *br_weight, *br_timer, *br_play_icon;
 lv_obj_t *sc_value, *sc_unit, *sc_timer, *sc_play_icon;
-lv_obj_t *pat_btn[3], *unit_btn[3];
+lv_obj_t *pat_btn[3], *pat_lbl[3], *unit_btn[3];
 lv_obj_t *toast, *toast_lbl;
 lv_timer_t *toast_timer;
 
@@ -1522,8 +1522,11 @@ void set_pattern(uint8_t p, bool send) {
   const uint8_t order[3] = {xb::PAT_CENTERED, xb::PAT_CIRCULAR, xb::PAT_SPIRAL};
   for (int i = 0; i < 3; ++i) {
     const bool on = order[i] == p;
-    lv_obj_set_style_bg_color(pat_btn[i], hex(on ? BREWER_SEL : SURFACE), 0);
-    set_text_color(lv_obj_get_child(pat_btn[i], 1), hex(on ? BREWER_FG : 0xBBBBBB), 0);
+    // Guard LVGL handles: a failed object allocation must not panic the UI task.
+    if (pat_btn[i] && lv_obj_is_valid(pat_btn[i]))
+      lv_obj_set_style_bg_color(pat_btn[i], hex(on ? BREWER_SEL : SURFACE), 0);
+    if (pat_lbl[i] && lv_obj_is_valid(pat_lbl[i]))
+      set_text_color(pat_lbl[i], hex(on ? BREWER_FG : 0xBBBBBB), 0);
   }
   if (send) post(BleCmdType::BrewerPattern, xb::pattern_to_byte(p));
 }
@@ -1559,8 +1562,8 @@ void build_brewer() {
     pat_btn[i] = option_button(scr_brewer, MOD_RIGHT_X, MOD_TOP + i * (bh + bgap), MOD_RIGHT_W, bh);
     lv_obj_t *ic = pattern_icon(pat_btn[i], order[i], 28, hex(0xDDDDDD));
     lv_obj_align(ic, LV_ALIGN_LEFT_MID, 16, 0);
-    lv_obj_t *l = text(pat_btn[i], names[i], &inter_20b, hex(0xBBBBBB));
-    lv_obj_align(l, LV_ALIGN_LEFT_MID, 58, 0);
+    pat_lbl[i] = text(pat_btn[i], names[i], &inter_20b, hex(0xBBBBBB));
+    lv_obj_align(pat_lbl[i], LV_ALIGN_LEFT_MID, 58, 0);
     on_click(pat_btn[i], [](lv_event_t *e) { set_pattern((uint8_t)(intptr_t)lv_event_get_user_data(e), true); },
              (void *)(intptr_t)order[i]);
   }
