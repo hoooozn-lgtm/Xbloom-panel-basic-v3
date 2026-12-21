@@ -7,7 +7,7 @@
 #include <freertos/semphr.h>
 #include <lvgl.h>
 
-#include "LovyanGFX_Driver.h"
+#include <TAMC_GT911.h>
 #include <esp_heap_caps.h>
 #include <mbedtls/platform.h>
 #include <driver/ledc.h>
@@ -18,7 +18,7 @@
 #include "pins_config.h"
 #include "ui.h"
 
-static LGFX gfx;  // used for the GT911 touch controller only
+static TAMC_GT911 touch(19, 20, -1, -1, 800, 480);
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
 static SemaphoreHandle_t vsync_sem = nullptr;
 
@@ -82,12 +82,10 @@ static lv_point_t last_touch_point = {0, 0};
 static bool touch_log_down = false;
 
 static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
-  // This driver polls a single controller sample per call; it has no buffered events.
-  data->continue_reading = false;
-  // Use LovyanGFX's calibrated API. getTouchRaw() bypasses the affine
-  // calibration/rotation stage and must not be treated as screen pixels.
-  lgfx::touch_point_t p;
-  const bool pressed = gfx.getTouch(&p, 1) > 0;
+  // Match Elecrow's V3.0 factory path: TAMC_GT911 performs the controller
+  // rotation, then the factory map converts its 800x480 range to LVGL pixels.
+  touch.read();
+  const bool pressed = touch.isTouched;
 
   if (pressed && screen != Screen::On) {
     swallow_touch = true;
@@ -99,28 +97,26 @@ static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
   }
 
   if (pressed && !swallow_touch) {
-    // Elecrow's V3.0 factory example maps both axes in reverse.
-    int32_t x = LCD_H_RES - 1 - p.x;
-    int32_t y = LCD_V_RES - 1 - p.y;
-    if (x < 0) x = 0;
-    if (x >= LCD_H_RES) x = LCD_H_RES - 1;
-    if (y < 0) y = 0;
-    if (y >= LCD_V_RES) y = LCD_V_RES - 1;
+    const int32_t controller_x = touch.points[0].x;
+    const int32_t controller_y = touch.points[0].y;
+    int32_t x = map(controller_x, 800, 0, 0, LCD_H_RES - 1);
+    int32_t y = map(controller_y, 480, 0, 0, LCD_V_RES - 1);
+    x = constrain(x, 0, LCD_H_RES - 1);
+    y = constrain(y, 0, LCD_V_RES - 1);
     last_touch_point.x = x;
     last_touch_point.y = y;
     data->state = LV_INDEV_STATE_PRESSED;
 
-    // One diagnostic line per touch, useful for verifying the mapped corner
-    // and axis orientation from the serial monitor without flooding it.
     if (!touch_log_down) {
-      Serial.printf("[touch] screen x=%ld y=%ld\n", (long)x, (long)y);
+      Serial.printf("[touch] GT911 x=%ld y=%ld -> LVGL x=%ld y=%ld\n",
+                    (long)controller_x, (long)controller_y, (long)x, (long)y);
       touch_log_down = true;
     }
   } else {
     data->state = LV_INDEV_STATE_RELEASED;
   }
 
-  // LVGL expects a stable pointer position on release as well as press.
+  data->continue_reading = false;
   data->point = last_touch_point;
 }
 
@@ -182,8 +178,11 @@ static void bring_up_power_and_touch() {
   if (!ledcAttach(2, 5000, 8)) Serial.println("[board] GPIO2 LEDC attach failed");
   backlight(BL_ON);
 
-  if (!gfx._touch_instance.init()) Serial.println("[touch] GT911 init failed");
-  else Serial.println("[touch] GT911 initialized");
+  // The official Elecrow V3.0 example uses TAMC_GT911 after the PCA9557
+  // timing sequence. Do not initialize/read the same controller via LovyanGFX.
+  touch.begin(GT911_ADDR1);
+  touch.setRotation(ROTATION_NORMAL);
+  Serial.println("[touch] TAMC_GT911 initialized (Elecrow V3.0 mapping)");
 }
 
 static void bring_up_display() {
