@@ -113,7 +113,7 @@ static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
     // One diagnostic line per touch, useful for verifying the mapped corner
     // and axis orientation from the serial monitor without flooding it.
     if (!touch_log_down) {
-      Serial.printf("[touch] screen x=%ld y=%ld\\n", (long)x, (long)y);
+      Serial.printf("[touch] screen x=%ld y=%ld\n", (long)x, (long)y);
       touch_log_down = true;
     }
   } else {
