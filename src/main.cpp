@@ -80,12 +80,22 @@ static void wake_screen() {
 
 static lv_point_t last_touch_point = {0, 0};
 static bool touch_log_down = false;
+static uint32_t touch_diag_last_ms = 0;
 
 static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
-  // Match Elecrow's V3.0 factory path: TAMC_GT911 performs the controller
-  // rotation, then the factory map converts its 800x480 range to LVGL pixels.
+  // Read GT911 on every LVGL input cycle and emit throttled status even
+  // when no touch is detected. This separates controller-read failures
+  // from coordinate mapping and screen-wake handling.
   touch.read();
   const bool pressed = touch.isTouched;
+  const uint32_t now = millis();
+  if (now - touch_diag_last_ms >= 500) {
+    touch_diag_last_ms = now;
+    Serial.printf("[touch-diag] touched=%u count=%u raw_x=%u raw_y=%u screen=%u swallow=%u\\n",
+                  pressed ? 1U : 0U, (unsigned)touch.touches,
+                  (unsigned)touch.points[0].x, (unsigned)touch.points[0].y,
+                  (unsigned)screen, swallow_touch ? 1U : 0U);
+  }
 
   if (pressed && screen != Screen::On) {
     swallow_touch = true;
@@ -108,7 +118,7 @@ static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
     data->state = LV_INDEV_STATE_PRESSED;
 
     if (!touch_log_down) {
-      Serial.printf("[touch] GT911 x=%ld y=%ld -> LVGL x=%ld y=%ld\n",
+      Serial.printf("[touch] GT911 x=%ld y=%ld -> LVGL x=%ld y=%ld\\n",
                     (long)controller_x, (long)controller_y, (long)x, (long)y);
       touch_log_down = true;
     }
@@ -119,7 +129,6 @@ static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
   data->continue_reading = false;
   data->point = last_touch_point;
 }
-
 static void update_screen_power() {
   if (ui::take_wake() || ui::busy()) {
     if (screen != Screen::On) wake_screen();
