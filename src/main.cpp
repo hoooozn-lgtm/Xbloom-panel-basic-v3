@@ -7,7 +7,6 @@
 #include <freertos/semphr.h>
 #include <lvgl.h>
 
-#include <TAMC_GT911.h>
 #include <esp_heap_caps.h>
 #include <mbedtls/platform.h>
 #include <driver/ledc.h>
@@ -17,8 +16,8 @@
 #include "panel_net.h"
 #include "pins_config.h"
 #include "ui.h"
+#include "touch.h"
 
-static TAMC_GT911 touch(19, 20, -1, -1, 800, 480);
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
 static SemaphoreHandle_t vsync_sem = nullptr;
 
@@ -80,22 +79,14 @@ static void wake_screen() {
 
 static lv_point_t last_touch_point = {0, 0};
 static bool touch_log_down = false;
-static uint32_t touch_diag_last_ms = 0;
 
 static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
-  // Read GT911 on every LVGL input cycle and emit throttled status even
-  // when no touch is detected. This separates controller-read failures
-  // from coordinate mapping and screen-wake handling.
-  touch.read();
-  const bool pressed = touch.isTouched;
-  const uint32_t now = millis();
-  if (now - touch_diag_last_ms >= 500) {
-    touch_diag_last_ms = now;
-    Serial.printf("[touch-diag] touched=%u count=%u raw_x=%u raw_y=%u screen=%u swallow=%u\\n",
-                  pressed ? 1U : 0U, (unsigned)touch.touches,
-                  (unsigned)touch.points[0].x, (unsigned)touch.points[0].y,
-                  (unsigned)screen, swallow_touch ? 1U : 0U);
-  }
+  // Elecrow's V3.0 PlatformIO driver returns panel-oriented 800x480 points.
+  // It probes GT911 directly and acknowledges only fresh controller frames.
+  static int16_t last_x = 0;
+  static int16_t last_y = 0;
+  static bool was_pressed = false;
+  const bool pressed = touch_read_point(last_x, last_y);
 
   if (pressed && screen != Screen::On) {
     swallow_touch = true;
@@ -107,28 +98,22 @@ static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
   }
 
   if (pressed && !swallow_touch) {
-    const int32_t controller_x = touch.points[0].x;
-    const int32_t controller_y = touch.points[0].y;
-    int32_t x = map(controller_x, 800, 0, 0, LCD_H_RES - 1);
-    int32_t y = map(controller_y, 480, 0, 0, LCD_V_RES - 1);
-    x = constrain(x, 0, LCD_H_RES - 1);
-    y = constrain(y, 0, LCD_V_RES - 1);
-    last_touch_point.x = x;
-    last_touch_point.y = y;
     data->state = LV_INDEV_STATE_PRESSED;
-
+    data->point.x = last_x;
+    data->point.y = last_y;
     if (!touch_log_down) {
-      Serial.printf("[touch] GT911 x=%ld y=%ld -> LVGL x=%ld y=%ld\\n",
-                    (long)controller_x, (long)controller_y, (long)x, (long)y);
+      Serial.printf("[touch] GT911 x=%d y=%d\\n", last_x, last_y);
       touch_log_down = true;
     }
   } else {
     data->state = LV_INDEV_STATE_RELEASED;
+    data->point.x = last_x;
+    data->point.y = last_y;
   }
-
+  was_pressed = pressed;
   data->continue_reading = false;
-  data->point = last_touch_point;
 }
+
 static void update_screen_power() {
   if (ui::take_wake() || ui::busy()) {
     if (screen != Screen::On) wake_screen();
@@ -162,36 +147,17 @@ static bool pca9557_write(uint8_t reg, uint8_t value) {
 }
 
 static void bring_up_power_and_touch() {
-  // V3.0 touch timing controller (PCA9557 @ 0x18), as in Elecrow's sample.
+  // One I2C initialization only. Elecrow's V3.0 touch driver performs the
+  // exact PCA9557 reset sequence, probes both GT911 addresses, and reads
+  // fresh point frames without rewriting the controller configuration.
   Wire.begin(19, 20);
   Wire.setClock(400000);
   delay(50);
-  if (!i2c_present(0x18)) {
-    Serial.println("[board] PCA9557 not detected at 0x18");
-  } else {
-    // Configuration register 0x03: all outputs; output register 0x01:
-    // IO0/IO1 low, then IO0 high to release the GT911 timing/reset line.
-    const bool ok = pca9557_write(0x03, 0x00) &&
-                    pca9557_write(0x01, 0x00);
-    delay(20);
-    const bool released = pca9557_write(0x01, 0x01);
-    delay(100);
-    const bool input = pca9557_write(0x03, 0x02); // IO1 input
-    if (!ok || !released || !input) Serial.println("[board] PCA9557 sequence write failed");
-    else Serial.println("[board] PCA9557 touch timing ready");
-  }
-
-  // GPIO38 is Elecrow's exposed GPIO_D connector; leave it untouched.
+  touch_init();
 
   // Active-high backlight PWM on GPIO2; retain the UI's dim/clock/off states.
   if (!ledcAttach(2, 5000, 8)) Serial.println("[board] GPIO2 LEDC attach failed");
   backlight(BL_ON);
-
-  // The official Elecrow V3.0 example uses TAMC_GT911 after the PCA9557
-  // timing sequence. Do not initialize/read the same controller via LovyanGFX.
-  touch.begin(GT911_ADDR1);
-  touch.setRotation(ROTATION_NORMAL);
-  Serial.println("[touch] TAMC_GT911 initialized (Elecrow V3.0 mapping)");
 }
 
 static void bring_up_display() {
