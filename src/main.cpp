@@ -78,25 +78,48 @@ static void wake_screen() {
   set_screen(Screen::On);
 }
 
+static lv_point_t last_touch_point = {0, 0};
+static bool touch_log_down = false;
+
 static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
+  // Use LovyanGFX's calibrated API. getTouchRaw() bypasses the affine
+  // calibration/rotation stage and must not be treated as screen pixels.
   lgfx::touch_point_t p;
-  const bool pressed = gfx._touch_instance.getTouchRaw(&p, 1);
+  const bool pressed = gfx.getTouch(&p, 1) > 0;
+
   if (pressed && screen != Screen::On) {
     swallow_touch = true;
     wake_screen();
   }
-  if (!pressed) swallow_touch = false;
+  if (!pressed) {
+    swallow_touch = false;
+    touch_log_down = false;
+  }
+
   if (pressed && !swallow_touch) {
+    // Elecrow's V3.0 factory example maps both axes in reverse.
+    int32_t x = LCD_H_RES - 1 - p.x;
+    int32_t y = LCD_V_RES - 1 - p.y;
+    if (x < 0) x = 0;
+    if (x >= LCD_H_RES) x = LCD_H_RES - 1;
+    if (y < 0) y = 0;
+    if (y >= LCD_V_RES) y = LCD_V_RES - 1;
+    last_touch_point.x = x;
+    last_touch_point.y = y;
     data->state = LV_INDEV_STATE_PRESSED;
-    // Elecrow's official V3.0 GT911 example maps both axes in reverse:
-    // map(raw, 800/480, 0, 0, screen_size). Keep coordinates in bounds.
-    const uint16_t raw_x = p.x < LCD_H_RES ? p.x : LCD_H_RES - 1;
-    const uint16_t raw_y = p.y < LCD_V_RES ? p.y : LCD_V_RES - 1;
-    data->point.x = LCD_H_RES - 1 - raw_x;
-    data->point.y = LCD_V_RES - 1 - raw_y;
+
+    // One diagnostic line per touch, useful for verifying the mapped corner
+    // and axis orientation from the serial monitor without flooding it.
+    if (!touch_log_down) {
+      Serial.printf("[touch] screen x=%ld y=%ld\\n", (long)x, (long)y);
+      touch_log_down = true;
+    }
   } else {
     data->state = LV_INDEV_STATE_RELEASED;
   }
+
+  // LVGL expects a stable pointer position on release as well as press.
+  data->point = last_touch_point;
 }
 
 static void update_screen_power() {
