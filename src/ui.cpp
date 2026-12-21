@@ -2452,7 +2452,6 @@ void tick() {
     set_text(sc_timer, buf);
     if (lv_screen_active() == scr_detail && active == cur) refresh_detail();
     update_brew_scene();
-    check_idle_home();
     refresh_net();
     const cloud::Acct as = cloud::state();
     set_text(st_acc_val, as == cloud::Acct::SignedIn    ? cloud::email()
@@ -2467,28 +2466,8 @@ void tick() {
   }
 }
 
-// Nothing touched for 30 s and the machine idle: back to Home (xBloom tab).
-const uint32_t HOME_AFTER_MS = 30 * 1000;
-void go_home_idle() {
-  dotfx::finish_hide();
-  show(modal, false);
-  show(cf_layer, false);
-  show(toast, false);
-  lv_obj_t *s = lv_screen_active();
-  if (s == scr_grinder) grinder_back(nullptr);
-  else if (s == scr_brewer) brewer_back(nullptr);
-  else if (s == scr_scale) { post(BleCmdType::QuitScale); load(scr_home, Anim::None); }
-  else if (s == scr_update) { load(scr_home, Anim::None); }
-  else if (s != scr_home) load(scr_home, Anim::None);
-  set_tab(0);
-}
-void check_idle_home() {
-  if (busy() || dotfx::playing()) return;
-  if (lv_display_get_inactive_time(nullptr) < HOME_AFTER_MS) return;
-  const bool at_home = lv_screen_active() == scr_home && !lv_obj_has_flag(page_home, LV_OBJ_FLAG_HIDDEN);
-  if (at_home && !dotfx::finish_showing()) return;
-  go_home_idle();
-}
+// Idle power management is handled by main.cpp. Do not change application
+// navigation merely because the user pauses; keep the current page open.
 
 bool busy() {
   return flow != Flow::Idle || grinding || pouring || sw_running || net::update_state() == net::Upd::Receiving;
