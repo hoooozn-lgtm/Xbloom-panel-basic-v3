@@ -82,6 +82,8 @@ static lv_point_t last_touch_point = {0, 0};
 static bool touch_log_down = false;
 
 static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
+  // This driver polls a single controller sample per call; it has no buffered events.
+  data->continue_reading = false;
   // Use LovyanGFX's calibrated API. getTouchRaw() bypasses the affine
   // calibration/rotation stage and must not be treated as screen pixels.
   lgfx::touch_point_t p;
