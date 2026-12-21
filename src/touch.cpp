@@ -14,12 +14,13 @@ constexpr uint16_t GT911_PRODUCT_ID = 0x8140;
 
 uint8_t gt911_address = 0;
 
-uint8_t expander_read(uint8_t reg) {
+bool expander_read(uint8_t reg, uint8_t &value) {
   Wire.beginTransmission(PCA9557_ADDRESS);
   Wire.write(reg);
-  if (Wire.endTransmission(false) != 0) return 0xFF;
-  if (Wire.requestFrom(PCA9557_ADDRESS, static_cast<uint8_t>(1)) != 1) return 0xFF;
-  return Wire.read();
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom(PCA9557_ADDRESS, static_cast<uint8_t>(1)) != 1) return false;
+  value = Wire.read();
+  return true;
 }
 
 bool expander_write(uint8_t reg, uint8_t value) {
@@ -53,18 +54,18 @@ bool gt911_clear_status() {
 
 bool touch_reset() {
   // Exact PCA9557 sequence from Elecrow's official V3.0 PlatformIO driver.
-  const uint8_t config = expander_read(PCA9557_CONFIG);
-  if (config == 0xFF) return false;
   if (!expander_write(PCA9557_CONFIG, 0xFC)) return false;
-  const uint8_t output = expander_read(PCA9557_OUTPUT);
-  if (output == 0xFF) return false;
+  uint8_t output = 0;
+  if (!expander_read(PCA9557_OUTPUT, output)) return false;
   if (!expander_write(PCA9557_OUTPUT, output & 0xFC)) return false;
   delay(20);
-  const uint8_t released = expander_read(PCA9557_OUTPUT);
-  if (released == 0xFF || !expander_write(PCA9557_OUTPUT, released | 0x01)) return false;
+  uint8_t released = 0;
+  if (!expander_read(PCA9557_OUTPUT, released)) return false;
+  if (!expander_write(PCA9557_OUTPUT, released | 0x01)) return false;
   delay(100);
-  const uint8_t final_config = expander_read(PCA9557_CONFIG);
-  if (final_config == 0xFF || !expander_write(PCA9557_CONFIG, final_config | 0x02)) return false;
+  uint8_t final_config = 0;
+  if (!expander_read(PCA9557_CONFIG, final_config)) return false;
+  if (!expander_write(PCA9557_CONFIG, final_config | 0x02)) return false;
   return true;
 }
 }
