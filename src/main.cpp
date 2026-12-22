@@ -7,6 +7,12 @@
 #if !defined(CONFIG_ESP32S3_DATA_CACHE_LINE_64B) || !CONFIG_ESP32S3_DATA_CACHE_LINE_64B
 #error "64-byte ESP32-S3 data cache line is required for RGB bounce-buffer mode"
 #endif
+#if !defined(CONFIG_SPIRAM_USE_MALLOC) || !CONFIG_SPIRAM_USE_MALLOC
+#error "PSRAM-backed malloc is required to protect internal DMA memory"
+#endif
+#if !defined(CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP) || !CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP
+#error "Wi-Fi/lwIP buffers must prefer PSRAM to preserve internal DMA memory"
+#endif
 #include <Arduino.h>
 #include <algorithm>
 #include <Wire.h>
