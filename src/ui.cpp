@@ -2773,7 +2773,36 @@ namespace ui {
 const char *translate(const char *text) { return tr(text); }
 bool is_arabic() { return ui_language == 1; }
 
+// Startup diagnostic: separate UTF-8 decoding from font glyph coverage.
+// A glyph is counted as present only when the selected font itself resolves it,
+// not when it silently falls through to the Latin fallback.
+static void log_arabic_text_diagnostics() {
+  const char *sample = u8"العربية";
+  uint32_t first = 0, second = 0, offset = 0;
+  _lv_text_encoded_letter_next_2(sample, &first, &second, &offset);
+  Serial.printf("[arabic-test] utf8 first=U+%04lX second=U+%04lX bytes=%u expected=U+0627,U+0644\\n",
+                (unsigned long)first, (unsigned long)second, (unsigned)strlen(sample));
+
+  const lv_font_t *fonts[] = {
+    &lv_font_dejavu_16_persian_hebrew,
+    &cairo_ar_16,
+  };
+  const char *names[] = {"dejavu16", "cairo16"};
+  const uint32_t forms[] = {0xFE8D, 0xFE8E, 0xFEFB, 0xFEFC};
+  for (size_t f = 0; f < 2; ++f) {
+    Serial.printf("[arabic-test] %s", names[f]);
+    for (uint32_t cp : forms) {
+      lv_font_glyph_dsc_t dsc = {};
+      const bool found = lv_font_get_glyph_dsc(fonts[f], &dsc, cp, 0);
+      const bool own = found && dsc.resolved_font == fonts[f];
+      Serial.printf(" U+%04lX=%s", (unsigned long)cp, own ? "OWN" : "MISSING/FALLBACK");
+    }
+    Serial.println();
+  }
+}
+
 void begin() {
+  log_arabic_text_diagnostics();
   load_language();
   storage::begin();
   load_lib();
