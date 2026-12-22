@@ -47,6 +47,9 @@ jobs:
       - name: Generate Noto Sans Arabic fonts for LVGL (Regular and Bold)
         run: python scripts/generate_arabic_fonts.py
 
+      - name: Verify Arabic keyboard layout
+        run: python scripts/check_arabic_keyboard.py
+
       - name: Build CrowPanel Basic 5.0 V3.0
         run: pio run -e crowpanel-basic-50-v3
 
