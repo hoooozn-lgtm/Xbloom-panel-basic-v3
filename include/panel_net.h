@@ -1,6 +1,5 @@
-// Wi-Fi, clock (NTP) and the over-the-air update web page.
-// Runs its own FreeRTOS task, so an update upload never freezes the screen.
-// Everything here is safe to call from the UI loop.
+// Wi-Fi, clock (NTP), and persisted screen preferences.
+// Network operations run in a dedicated FreeRTOS task; APIs are safe from the UI loop.
 #pragma once
 #include <stdint.h>
 #include <time.h>
@@ -31,13 +30,6 @@ int scan_results(Ap *out, int max);   // strongest first, no duplicates
 // Clock
 bool time_valid();
 bool local_time(struct tm *out);      // Riyadh time (UTC+3)
-
-// Update page: only accepts uploads while enabled (Settings > Software update is open)
-enum class Upd : uint8_t { Idle, Receiving, Done, Failed };
-void update_page(bool enabled);
-Upd update_state();
-int update_progress();                // 0..100
-const char *update_error();
 
 // Saved panel settings
 bool pref_clock();                    // show a clock instead of a black screen
