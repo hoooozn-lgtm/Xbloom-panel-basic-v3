@@ -45,7 +45,7 @@ const char *tr(const char *s) {
   static const Pair words[] = {
     {"xBloom", "إكس بلوم"}, {"Recipes", "الوصفات"}, {"Settings", "الإعدادات"},
     {"CONNECTION", "الاتصال"}, {"SCREEN", "الشاشة"}, {"ABOUT", "حول"},
-    {"Wi-Fi", "واي فاي"}, {"Software update", "تحديث البرنامج"},
+    {"Wi-Fi", "Wi-Fi"}, {"Software update", "تحديث البرنامج"},
     {"xBloom account", "حساب xBloom"}, {"Sync now", "زامن الآن"},
     {"Clock when idle", "الساعة عند الخمول"}, {"Sleep after", "إيقاف الشاشة بعد"},
     {"Clock colour", "لون الساعة"}, {"Off at night (11 PM-6 AM)", "إيقاف ليلاً (11م-6ص)"},
@@ -69,16 +69,16 @@ const char *tr(const char *s) {
     {"Wireless update is disabled on this 4MB Flash build.", "التحديث اللاسلكي غير متاح في نسخة ذاكرة 4MB."},
     {"Install firmware over USB from a computer.", "ثبّت البرنامج عبر USB باستخدام الكمبيوتر."},
     {"OTA requires a second app slot, which does not fit this firmware.", "يتطلب OTA مساحة تطبيق ثانية لا تتسع لها هذه النسخة."},
-    {"Wi-Fi settings", "إعدادات واي فاي"}, {"Off", "إيقاف"}, {"Wrong Wi-Fi password", "كلمة مرور واي فاي خاطئة"},
+    {"Wi-Fi settings", "إعدادات Wi-Fi"}, {"Off", "إيقاف"}, {"Wrong Wi-Fi password", "كلمة مرور Wi-Fi خاطئة"},
     {"Place your cup", "ضع كوبك"}, {"Cancel", "إلغاء"}, {"Brew", "تحضير"},
-    {"Pours", "دفعات"}, {"Bloom", "بلوم"}, {"Dose", "جرعة"}, {"Grind Size", "درجة الطحن"},
+    {"Pours", "دفعات الصب"}, {"Bloom", "بلوم"}, {"Dose", "جرعة"}, {"Grind Size", "درجة الطحن"},
     {"Water", "الماء"}, {"Time", "الوقت"}, {"Not connected to the xBloom", "غير متصل بماكينة xBloom"},
     {"Bluetooth command queue is busy", "قائمة أوامر Bluetooth مشغولة"},
     {"Another recipe is on the machine", "توجد وصفة أخرى على الماكينة"},
     {"Espresso", "إسبريسو"}, {"Moka Pot", "موكا"}, {"AeroPress", "إيروبرس"},
     {"Pourover\nCoffee Maker", "قهوة مقطرة\nآلة تحضير"}, {"French Press", "فرنش برس"},
     {"Cold Brew", "قهوة باردة"}, {"Grind size", "درجة الطحن"}, {"Level", "المستوى"},
-    {"Grinder Speed", "سرعة المطحنة"}, {"Volume", "الحجم"}, {"Temperature", "درجة الحرارة"},
+    {"Grinder Speed", "سرعة دوران المطحنة"}, {"Volume", "الحجم"}, {"Temperature", "درجة الحرارة"},
     {"Flow rate", "معدل التدفق"}, {"Centered", "مركزي"}, {"Circular", "دائري"}, {"Spiral", "حلزوني"},
     {"Delete", "حذف"}, {"Untitled", "بلا عنوان"}, {"Edit recipe", "تعديل الوصفة"},
     {"Save", "حفظ"}, {"Delete recipe?", "حذف الوصفة؟"},
@@ -95,7 +95,7 @@ const char *tr(const char *s) {
     {"PAUSE", "إيقاف مؤقت"}, {"RESUME", "استئناف"},
     {"Restart the panel to apply Arabic.", "أعد تشغيل الشاشة لتطبيق العربية."},
     {"Restart the panel to apply English.", "أعد تشغيل الشاشة لتطبيق الإنجليزية."},
-    {"Connect to Wi-Fi first (Settings > Wi-Fi)", "اتصل بشبكة واي فاي أولاً من الإعدادات."},
+    {"Connect to Wi-Fi first (Settings > Wi-Fi)", "اتصل بـ Wi-Fi أولاً من الإعدادات."},
     {"Saved on the panel. Sign in to save it to your account too.", "حُفظت على الشاشة. سجّل الدخول لحفظها في حسابك أيضاً."},
     {"Scanning...", "جارٍ الفحص..."},
     {"Sign in with your xBloom app email and password to bring your recipes to the panel. ", "سجّل الدخول ببريدك وكلمة مرور تطبيق xBloom لنقل وصفاتك إلى الشاشة."},
@@ -104,7 +104,15 @@ const char *tr(const char *s) {
     {"POURS", "الدفعات"}, {"START", "ابدأ"},
     {"Wrong email or password", "البريد الإلكتروني أو كلمة المرور غير صحيحة"},
     {"Cloud service unavailable or busy", "خدمة الحساب غير متاحة أو مشغولة"},
-    {"No Wi-Fi", "لا يوجد اتصال واي فاي"}
+    {"No Wi-Fi", "لا يوجد اتصال بـ Wi-Fi"},
+    {"General", "عام"},
+    {"Other", "أخرى"},
+    {"Omni", "Omni"},
+    {"xPod", "xPod"},
+    {"Add Bypass", "إضافة ماء التجاوز"},
+    {"Grind size", "درجة الطحن"},
+    {"Coffee to water ratio", "نسبة القهوة إلى الماء"},
+    {"Rotation per minute", "سرعة الدوران"},
   };
   for (const auto &p : words) if (strcmp(s, p.en) == 0) return p.ar;
   return s;
@@ -497,8 +505,7 @@ lv_obj_t *recipe_tile(lv_obj_t *parent, int x, int y, int w, int h, const PanelR
   char n[4];
   snprintf(n, sizeof n, "%d", p.r.n_pours);
   lv_obj_t *num = text(t, n, &inter_64b, lv_color_darken(hex(bg), 36));
-  baseline_align(num, LV_ALIGN_BOTTOM_RIGHT, -6, h < 90 ? -4 : 2);  // small tiles: number bleeds off the edge like the app
-  lv_obj_t *top = text(t, show_name ? p.r.name : recipes::cup_name(p.r.cup_type),
+  baseline_align(num, LV_ALIGN_BOTTOM_RIGHT, -6, h < 90 ? -4 : 2);  // small tiles: number bleeds off the edge like the app  lv_obj_t *top = text(t, show_name ? p.r.name : recipes::cup_name(p.r.cup_type),
                        show_name ? &inter_20b : &inter_16, ink);
   lv_label_set_long_mode(top, LV_LABEL_LONG_DOT);
   lv_obj_set_width(top, w - 24);
@@ -997,8 +1004,7 @@ void refresh_sync_row() {
 void open_password(const char *ssid);
 
 void on_network(lv_event_t *e) {
-  const net::Ap *ap = (const net::Ap *)lv_event_get_user_data(e);
-  if (ap->secure) open_password(ap->ssid);
+  const net::Ap *ap = (const net::Ap *)lv_event_get_user_data(e);  if (ap->secure) open_password(ap->ssid);
   else net::join(ap->ssid, "");
 }
 
@@ -1497,8 +1503,7 @@ void build_detail() {
   const int ch_y = D_TOP + 44, ch_h = H - M - ch_y;
   lv_obj_t *chart = group(scr_detail, D_RIGHT_X, ch_y, D_RIGHT_W, ch_h);
   double maxv = 1;
-  for (int i = 0; i < r.n_pours; ++i) maxv = fmax(maxv, r.pours[i].volume_ml);
-  d_ncols = r.n_pours;
+  for (int i = 0; i < r.n_pours; ++i) maxv = fmax(maxv, r.pours[i].volume_ml);  d_ncols = r.n_pours;
   const int gap = 6, cw = (D_RIGHT_W - gap * (r.n_pours - 1)) / r.n_pours;
   const int base = ch_h - 104, bar_max = base - 40;  // room for the value label above
   const bool narrow = cw < 70;
@@ -1997,8 +2002,7 @@ void step_library_merge() {
 void step_library_list_build() {
   if (list_build == ListBuild::None) return;
   constexpr size_t BUILD_BUDGET = 2;
-  size_t budget = BUILD_BUDGET;
-  while (budget && list_build_pos < lib.size()) {
+  size_t budget = BUILD_BUDGET;  while (budget && list_build_pos < lib.size()) {
     PanelRecipe &p = lib[list_build_pos++];
     if (list_build == ListBuild::Favorites) {
       if (p.favorite) {
@@ -2497,8 +2501,7 @@ void build_account() {
   ac_primary_lbl = lv_obj_get_child(ac_primary, 0);
   ac_signout = pill(scr_account, M + 260 + G, 336, 200, 56, "Sign out", 0x2C2C2E, 0xFF6B6B, [](lv_event_t *) {
     confirm(ui_language == 1 ? "تسجيل الخروج؟" : "Sign out?",
-            ui_language == 1 ? "ستُحذف وصفات حسابك من الشاشة، وستبقى الوصفات التي أنشأتها عليها." :
-                               "Your account's recipes will be removed from the panel. Recipes made on the panel stay.",
+            ui_language == 1 ? "ستُحذف وصفات حسابك من الشاشة، وستبقى الوصفات التي أنشأتها عليها." :                               "Your account's recipes will be removed from the panel. Recipes made on the panel stay.",
             "Sign out", [] { cloud::sign_out(); });
   });
   lv_obj_t *note = text(scr_account, "The panel saves your password so it can sign in again by itself.", &inter_16,
