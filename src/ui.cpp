@@ -162,6 +162,7 @@ lv_timer_t *toast_timer;
 // redraw that area, and redraws compete with the display for PSRAM bandwidth
 // (redrawing the clock and status bar 5x a second caused the line glitches).
 void set_text(lv_obj_t *l, const char *t) {
+  t = tr(t);
   const char *cur = lv_label_get_text(l);
   if (cur && t && strcmp(cur, t) == 0) return;
   lv_label_set_text(l, t);
@@ -223,6 +224,8 @@ lv_obj_t *text(lv_obj_t *parent, const char *t, const lv_font_t *f, lv_color_t c
   set_text(l, t);
   lv_obj_set_style_text_font(l, f, 0);
   set_text_color(l, c, 0);
+  lv_obj_set_style_base_dir(l, ui_language == 1 ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
+  lv_obj_set_style_text_align(l, ui_language == 1 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   return l;
 }
 
@@ -748,7 +751,7 @@ lv_obj_t *row(lv_obj_t *card, int i, int h, const char *label, lv_obj_t **value_
   lv_obj_t *r = group(card, 0, i * h, w, h);
   if (i > 0) box(r, 16, 0, w - 16, 1, HAIRLINE, 0);
   lv_obj_t *l = text(r, label, &inter_20, hex(TEXT));
-  lv_obj_align(l, LV_ALIGN_LEFT_MID, 16, 0);
+  lv_obj_align(l, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, ui_language == 1 ? -16 : 16, 0);
   int right = -16;
   if (cb) {
     lv_obj_t *ch = text(r, LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
@@ -763,8 +766,9 @@ lv_obj_t *row(lv_obj_t *card, int i, int h, const char *label, lv_obj_t **value_
     lv_label_set_long_mode(*value_out, LV_LABEL_LONG_DOT);
     lv_obj_update_layout(l);
     lv_obj_set_width(*value_out, w - 16 - lv_obj_get_width(l) - 24 + right);  // all the space the label leaves
-    lv_obj_set_style_text_align(*value_out, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(*value_out, LV_ALIGN_RIGHT_MID, right, 0);
+    lv_obj_set_style_text_align(*value_out, ui_language == 1 ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_align(*value_out, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+                 ui_language == 1 ? -right : right, 0);
   }
   return r;
 }
