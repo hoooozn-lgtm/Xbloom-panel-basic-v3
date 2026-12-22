@@ -865,8 +865,8 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   // Arabic dropdown values must use a font that contains Arabic glyphs.
   // Inter is Latin-only; using it here caused the square placeholders seen in
   // the sleep/clock-colour selectors.
-  const lv_font_t *value_font = ui_language == 1 ? &lv_font_dejavu_16_persian_hebrew : &inter_16;
-  const lv_font_t *list_font = ui_language == 1 ? &lv_font_dejavu_16_persian_hebrew : &inter_20;
+  const lv_font_t *value_font = ui_language == 1 ? &cairo_16 : &inter_16;
+  const lv_font_t *list_font = ui_language == 1 ? &cairo_20 : &inter_20;
   lv_obj_set_style_text_font(d, value_font, LV_PART_MAIN);
   lv_obj_set_style_pad_hor(d, 12, 0);
   lv_obj_set_style_pad_ver(d, 9, 0);
@@ -959,10 +959,10 @@ void build_settings_page(lv_obj_t *page) {
     show_toast(selected == 1 ? "Restart the panel to apply Arabic." : "Restart the panel to apply English.");
   });
   lv_dropdown_set_selected(language_dd, ui_language);
-  lv_obj_set_style_text_font(language_dd, &lv_font_dejavu_16_persian_hebrew, LV_PART_MAIN);
+  lv_obj_set_style_text_font(language_dd, &cairo_16, LV_PART_MAIN);
   lv_obj_t *language_list = lv_dropdown_get_list(language_dd);
-  lv_obj_set_style_text_font(language_list, &lv_font_dejavu_16_persian_hebrew, LV_PART_MAIN);
-  lv_obj_set_style_text_font(language_list, &lv_font_dejavu_16_persian_hebrew, LV_PART_SELECTED);
+  lv_obj_set_style_text_font(language_list, &cairo_20, LV_PART_MAIN);
+  lv_obj_set_style_text_font(language_list, &cairo_20, LV_PART_SELECTED);
   refresh_screen_prefs();
 
   lv_obj_t *c3 = section(page, "ABOUT", M, y0 + 24 + 5 * rh + G, cw, 1, rh);
@@ -1117,7 +1117,7 @@ void set_keyboard_language(bool arabic) {
   lv_keyboard_set_mode(te_keyboard, arabic ? LV_KEYBOARD_MODE_TEXT_ARABIC : LV_KEYBOARD_MODE_TEXT_LOWER);
   lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(pw_ta, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
-  lv_obj_set_style_text_font(pw_ta, arabic ? &lv_font_dejavu_16_persian_hebrew : &inter_20, 0);
+  lv_obj_set_style_text_font(pw_ta, arabic ? &cairo_20 : &inter_20, 0);
   set_text_color(te_lang_en, hex(arabic ? MUTED : TEXT), 0);
   set_text_color(te_lang_ar, hex(arabic ? TEXT : MUTED), 0);
 }
@@ -1134,7 +1134,7 @@ void build_text_entry() {
   pw_ta = lv_textarea_create(scr_pass);
   lv_textarea_set_one_line(pw_ta, true);
   lv_obj_set_pos(pw_ta, M, 100);
-  lv_obj_set_style_text_font(pw_ta, ui_language ? &lv_font_dejavu_16_persian_hebrew : &inter_20, 0);
+  lv_obj_set_style_text_font(pw_ta, ui_language ? &cairo_20 : &inter_20, 0);
   lv_obj_set_style_base_dir(pw_ta, ui_language ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(pw_ta, ui_language ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   set_text_color(pw_ta, hex(TEXT), 0);
@@ -1166,7 +1166,7 @@ void build_text_entry() {
   lv_obj_align(te_keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_keyboard_set_textarea(te_keyboard, pw_ta);
   lv_keyboard_set_mode(te_keyboard, ui_language ? LV_KEYBOARD_MODE_TEXT_ARABIC : LV_KEYBOARD_MODE_TEXT_LOWER);
-  lv_obj_set_style_text_font(te_keyboard, &lv_font_dejavu_16_persian_hebrew, LV_PART_ITEMS);
+  lv_obj_set_style_text_font(te_keyboard, &cairo_20, LV_PART_ITEMS);
   lv_obj_set_style_bg_color(te_keyboard, hex(0x1C1C1E), 0);
   lv_obj_set_style_border_width(te_keyboard, 0, 0);
   lv_obj_set_style_pad_all(te_keyboard, 8, 0);
