@@ -96,20 +96,20 @@ jobs:
           app_digest = hashlib.sha256(app.read_bytes()).hexdigest()
           factory_digest = hashlib.sha256(factory.read_bytes()).hexdigest()
           (root / "firmware.sha256").write_text(
-              f"{app_digest}  firmware.bin\\n{factory_digest}  firmware.factory.bin\\n",
+              f"{app_digest}  firmware.bin\n{factory_digest}  firmware.factory.bin\n",
               encoding="utf-8",
           )
           (root / "build-info.txt").write_text(
-              "Board: Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)\\n"
-              "MCU: ESP32-S3-WROOM-1-N4R8\\n"
-              "Flash: 4MB\\nPSRAM: 8MB OPI\\n"
-              f"Commit: {os.environ.get('GITHUB_SHA', 'unknown')}\\n"
-              f"Workflow run: {os.environ.get('GITHUB_RUN_NUMBER', 'unknown')}\\n"
-              f"Application size: {app.stat().st_size} bytes\\n"
-              f"Factory app partition: offset 0x{app_offset:X}, size {app_limit} bytes\\n"
-              f"Factory image size: {factory.stat().st_size} bytes\\n"
-              f"Application SHA256: {app_digest}\\n"
-              f"Factory SHA256: {factory_digest}\\n",
+              "Board: Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)\n"
+              "MCU: ESP32-S3-WROOM-1-N4R8\n"
+              "Flash: 4MB\nPSRAM: 8MB OPI\n"
+              f"Commit: {os.environ.get('GITHUB_SHA', 'unknown')}\n"
+              f"Workflow run: {os.environ.get('GITHUB_RUN_NUMBER', 'unknown')}\n"
+              f"Application size: {app.stat().st_size} bytes\n"
+              f"Factory app partition: offset 0x{app_offset:X}, size {app_limit} bytes\n"
+              f"Factory image size: {factory.stat().st_size} bytes\n"
+              f"Application SHA256: {app_digest}\n"
+              f"Factory SHA256: {factory_digest}\n",
               encoding="utf-8",
           )
           print((root / "build-info.txt").read_text(encoding="utf-8"))
