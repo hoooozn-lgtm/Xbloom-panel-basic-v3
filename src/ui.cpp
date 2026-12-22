@@ -256,7 +256,7 @@ struct TextSourceCache {
 };
 
 void release_text_source_cache(lv_event_t *e) {
-  lv_obj_t *obj = lv_event_get_target(e);
+  lv_obj_t *obj = static_cast<lv_obj_t *>(lv_event_get_target(e));
   auto *cache = static_cast<TextSourceCache *>(lv_obj_get_user_data(obj));
   if (!cache) return;
   if (cache->source) lv_free(cache->source);
