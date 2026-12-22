@@ -1878,8 +1878,8 @@ void begin_merge_account(std::vector<PanelRecipe> &account) {
 void step_library_merge() {
   if (!library_merge.active) return;
   constexpr size_t MERGE_BUDGET = 3;
-  size_t budget = MERGE_BUDGET;
   if (library_merge.committed) {
+    size_t budget = MERGE_BUDGET;
     while (budget && library_merge.push_pos < lib.size()) {
       const PanelRecipe &p = lib[library_merge.push_pos++];
       if (p.dirty && p.kind != KIND_STARTER && p.kind != KIND_SEED) cloud::push(p);
