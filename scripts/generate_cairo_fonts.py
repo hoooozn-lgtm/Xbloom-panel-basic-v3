@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate compact Arabic LVGL fonts; Latin glyphs fall back to Inter."""
+"""Generate compact Cairo Arabic LVGL fonts; Latin glyphs fall back to Inter."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -14,24 +14,24 @@ SOURCE = (
     "ofl/notokufiarabic/NotoKufiArabic%5Bwght%5D.ttf"
 )
 
-# Keep Arabic core letters (including hamzas), Arabic-Indic digits, punctuation,
-# and letter presentation forms. FE70-FE7F are vowel/diacritic forms and omitted.
-# Latin glyphs are supplied by the matching Inter fallback instead.
+# Keep Arabic core letters, Arabic-Indic digits, punctuation, vowel marks,
+# and Arabic presentation forms used by LVGL contextual shaping. Latin glyphs
+# are supplied by the matching Inter fallback instead.
 RANGES = (
     "0x60C,0x61B,0x61F,"
     "0x621-0x64A,0x660-0x669,"
-    "0xFE80-0xFEFC"
+    "0xFE70-0xFEFC"
 )
 SIZES = (16, 20, 26, 34)
 FALLBACKS = {
-    "noto_ar_16": "inter_16",
-    "noto_ar_20": "inter_20",
-    "noto_ar_26": "inter_26b",
-    "noto_ar_34": "inter_34b",
-    "noto_ar_16b": "inter_16",
-    "noto_ar_20b": "inter_20b",
-    "noto_ar_26b": "inter_26b",
-    "noto_ar_34b": "inter_34b",
+    "cairo_ar_16": "inter_16",
+    "cairo_ar_20": "inter_20",
+    "cairo_ar_26": "inter_26b",
+    "cairo_ar_34": "inter_34b",
+    "cairo_ar_16b": "inter_16",
+    "cairo_ar_20b": "inter_20b",
+    "cairo_ar_26b": "inter_26b",
+    "cairo_ar_34b": "inter_34b",
 }
 REQUIRED = {
     0x0621, 0x0622, 0x0623, 0x0624, 0x0625, 0x0626, 0x0627,
@@ -46,17 +46,17 @@ with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
     for weight, suffix in ((400, ""), (700, "b")):
         instance = tmp / f"NotoKufiArabic-{weight}.ttf"
         font = TTFont(variable)
-        instantiateVariableFont(font, {"wght": weight}, inplace=True)
+        instantiateVariableFont(font, {"wght": weight, "slnt": 0}, inplace=True)
         cmap = set().union(*(table.cmap.keys() for table in font["cmap"].tables))
 
         missing = sorted(REQUIRED - cmap)
         if missing:
-            raise SystemExit("Noto Kufi Arabic is missing required Arabic glyphs: " +
+            raise SystemExit("Cairo is missing required Arabic glyphs: " +
                              ", ".join(f"U+{cp:04X}" for cp in missing))
         font.save(instance)
 
         for size in SIZES:
-            name = f"noto_ar_{size}{suffix}"
+            name = f"cairo_ar_{size}{suffix}"
             output = ROOT / "src" / "fonts" / f"{name}.c"
             subprocess.run([
                 "npx", "--yes", "lv_font_conv",
