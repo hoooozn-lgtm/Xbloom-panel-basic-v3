@@ -198,8 +198,18 @@ void begin() {
 }
 
 Wifi state() { return g_state; }
-const char *ssid() { return g_ssid; }
-const char *ip() { return g_ip; }
+const char *ssid() {
+  static char snapshot[sizeof g_ssid];
+  Lock l;
+  strlcpy(snapshot, g_ssid, sizeof snapshot);
+  return snapshot;
+}
+const char *ip() {
+  static char snapshot[sizeof g_ip];
+  Lock l;
+  strlcpy(snapshot, g_ip, sizeof snapshot);
+  return snapshot;
+}
 const char *hostname() { return g_host; }
 bool has_saved_network() { return g_ssid[0] != 0; }
 
