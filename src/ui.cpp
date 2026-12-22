@@ -1004,7 +1004,8 @@ void refresh_wifi_status() {
   switch (net::state()) {
     case net::Wifi::Connected:
       title = net::ssid();
-      snprintf(buf, sizeof buf, "Connected\n%s", net::ip());
+      if (ui_language == 1) snprintf(buf, sizeof buf, "متصل\n%s", net::ip());
+      else snprintf(buf, sizeof buf, "Connected\n%s", net::ip());
       sub = buf;
       break;
     case net::Wifi::Connecting:
@@ -1168,7 +1169,8 @@ void open_text_entry(const char *title, const char *initial, const char *placeho
 void open_password(const char *ssid) {
   strlcpy(pw_ssid, ssid, sizeof pw_ssid);
   char buf[64];
-  snprintf(buf, sizeof buf, "Join \"%s\"", ssid);
+  if (ui_language == 1) snprintf(buf, sizeof buf, "الاتصال بشبكة \"%s\"", ssid);
+  else snprintf(buf, sizeof buf, "Join \"%s\"", ssid);
   open_text_entry(buf, "", "Password", true, "Join", scr_wifi, [](const char *t) {
     net::join(pw_ssid, t);
     refresh_wifi_status();
@@ -1196,7 +1198,8 @@ void build_update() {
   });
   lv_obj_t *card = box(scr_update, M, 96, W - 2 * M, H - M - 96, 0x1C1C1E, R_SM);
   char buf[48];
-  snprintf(buf, sizeof buf, "Installed version %s", FW_VERSION);
+  if (ui_language == 1) snprintf(buf, sizeof buf, "الإصدار المثبت %s", FW_VERSION);
+  else snprintf(buf, sizeof buf, "Installed version %s", FW_VERSION);
   lv_obj_t *v = text(card, buf, &inter_20b, hex(TEXT));
   lv_obj_set_pos(v, 24, 22);
   up_steps = text(card, "Wireless update is disabled on this 4MB Flash build.", &inter_20, hex(SUB));
@@ -1565,11 +1568,15 @@ void refresh_detail() {
     lv_obj_set_height(d_cols[i].fill, fh);
   }
 
-  const char *label = "START", *icon = LV_SYMBOL_PLAY;
+  const char *label = ui_language == 1 ? "ابدأ" : "START", *icon = LV_SYMBOL_PLAY;
   const bool other_busy = active && !mine_active && flow != Flow::Idle;
   if (mine_active) {
     switch (flow) {
-      case Flow::Loading: label = "LOADING"; icon = LV_SYMBOL_REFRESH; break;
+      case Flow::Loading: label = ui_language == 1 ? "جارٍ التحميل" : "LOADING"; icon = LV_SYMBOL_REFRESH; break;
+      case Flow::Loaded: label = ui_language == 1 ? "جاهز" : "READY"; break;
+      case Flow::Starting: label = ui_language == 1 ? "جارٍ البدء" : "STARTING"; icon = LV_SYMBOL_REFRESH; break;
+      case Flow::Brewing: label = ui_language == 1 ? "إيقاف مؤقت" : "PAUSE"; icon = LV_SYMBOL_PAUSE; break;
+      case Flow::Paused: label = ui_language == 1 ? "استئناف" : "RESUME"; icon = LV_SYMBOL_PLAY; break;
       case Flow::Loaded: label = "READY"; break;
       case Flow::Starting: label = "STARTING"; icon = LV_SYMBOL_REFRESH; break;
       case Flow::Brewing: label = "PAUSE"; icon = LV_SYMBOL_PAUSE; break;
@@ -1577,7 +1584,7 @@ void refresh_detail() {
       default: break;
     }
   } else if (other_busy) {
-    label = "BUSY";
+    label = ui_language == 1 ? "مشغول" : "BUSY";
   }
   set_text(d_start_lbl, label);
   set_text(d_start_icon, icon);
@@ -2277,7 +2284,7 @@ void build_editor() {
       load(scr_edit, Anim::PopRight);
     });
   });
-  const char *cups[4] = {"xPod", "Omni", "Other", "Tea"};
+  const char *cups[4] = {"xPod", "Omni", ui_language == 1 ? "أخرى" : "Other", ui_language == 1 ? "شاي" : "Tea"};
   const int cw = (lw - 3 * 6) / 4;
   for (int i = 0; i < 4; ++i) {
     ed_cup_btn[i] = box(scr_edit, lx + i * (cw + 6), top + 60, cw, 44, 0x1C1C1E, 12);
@@ -2453,7 +2460,10 @@ void build_account() {
   });
   ac_primary_lbl = lv_obj_get_child(ac_primary, 0);
   ac_signout = pill(scr_account, M + 260 + G, 336, 200, 56, "Sign out", 0x2C2C2E, 0xFF6B6B, [](lv_event_t *) {
-    confirm("Sign out?", "Your account's recipes will be removed from the panel. Recipes made on the panel stay.",
+    confirm(ui_language == 1 ? "تسجيل الخروج؟" : "Sign out?",
+            ui_language == 1 ? "ستُحذف وصفات حسابك من الشاشة، وستبقى الوصفات التي أنشأتها عليها." :
+                               "Your account's recipes will be removed from the panel. Recipes made on the panel stay.",
+            "Sign out", [] { cloud::sign_out(); });
             "Sign out", [] { cloud::sign_out(); });
   });
   lv_obj_t *note = text(scr_account, "The panel saves your password so it can sign in again by itself.", &inter_16,
