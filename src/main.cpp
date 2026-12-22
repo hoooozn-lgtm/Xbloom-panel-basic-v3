@@ -267,7 +267,8 @@ static void tls_free(void *p) { heap_caps_free(p); }
 void setup() {
   mbedtls_platform_set_calloc_free(tls_calloc, tls_free);  // before anything opens a TLS connection
   Serial.begin(115200);
-  Serial.printf("\nxBloom Panel %s starting\n", FW_VERSION);
+  Serial.printf("\\nxBloom Panel %s starting\\n", FW_VERSION);
+  Serial.println("[board] PSRAM XIP=enabled DCacheLine=64B RGB=800x480 PCLK=15MHz");
   bring_up_bus_and_backlight_off();
   bring_up_display();
   net::begin();  // before the UI: it loads the saved settings the Settings tab shows
