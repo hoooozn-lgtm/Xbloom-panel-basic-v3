@@ -174,10 +174,9 @@ static void bring_up_display() {
   }
   esp_lcd_rgb_panel_config_t cfg = {};
   cfg.clk_src = LCD_CLK_SRC_DEFAULT;
-  // Conservative 12 MHz RGB clock. Elecrow's factory sample uses 15 MHz;
-  // keep 12 MHz until sustained PSRAM/Wi-Fi/BLE stress testing proves 15 MHz
-  // stable on this 4 MB Flash / 8 MB OPI PSRAM configuration.
-  cfg.timings.pclk_hz = 12000000;
+  // Match Elecrow's official Basic V3.0 factory timing exactly.
+  // PSRAM XIP and the 64-byte cache line are enabled for bounce-buffer stability.
+  cfg.timings.pclk_hz = 15000000;
   cfg.timings.h_res = LCD_H_RES;
   cfg.timings.v_res = LCD_V_RES;
   cfg.timings.hsync_pulse_width = 4;
