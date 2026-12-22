@@ -1158,6 +1158,7 @@ void open_wifi(lv_event_t *) {
 typedef void (*TextDone)(const char *text);
 TextDone te_done = nullptr;
 bool te_allow_arabic = true;
+bool te_input_arabic = false;
 lv_obj_t *te_back_to = nullptr, *te_show_btn, *te_action_lbl;
 lv_obj_t *te_keyboard = nullptr, *te_lang_en = nullptr, *te_lang_ar = nullptr;
 
@@ -1188,17 +1189,22 @@ void apply_arabic_keyboard_map() {
   }
 }
 
-void set_keyboard_language(bool arabic) {
-  if (!te_keyboard || !pw_ta) return;
-  arabic = arabic && te_allow_arabic;
-  arabic_keyboard_map_applied = false;
-  lv_keyboard_set_mode(te_keyboard, arabic ? LV_KEYBOARD_MODE_TEXT_ARABIC : LV_KEYBOARD_MODE_TEXT_LOWER);
-  if (arabic) apply_arabic_keyboard_map();
+void update_text_entry_direction(bool arabic) {
   lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(pw_ta, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   lv_obj_set_style_text_font(pw_ta, arabic ? &noto_ar_20 : &inter_20, 0);
   set_text_color(te_lang_en, hex(arabic ? MUTED : TEXT), 0);
   set_text_color(te_lang_ar, hex(arabic ? TEXT : MUTED), 0);
+}
+
+void set_keyboard_language(bool arabic) {
+  if (!te_keyboard || !pw_ta) return;
+  arabic = arabic && te_allow_arabic;
+  te_input_arabic = arabic;
+  arabic_keyboard_map_applied = false;
+  lv_keyboard_set_mode(te_keyboard, arabic ? LV_KEYBOARD_MODE_TEXT_ARABIC : LV_KEYBOARD_MODE_TEXT_LOWER);
+  if (arabic) apply_arabic_keyboard_map();
+  update_text_entry_direction(arabic);
 }
 
 void te_submit(lv_event_t *) {
@@ -1263,10 +1269,28 @@ void build_text_entry() {
   // The built-in "أب" key can switch back to Arabic internally; reapply the
   // corrected Arabic layout after LVGL changes keyboard mode.
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *e) {
-    if (lv_keyboard_get_mode(lv_event_get_target(e)) == LV_KEYBOARD_MODE_TEXT_ARABIC)
+    const lv_keyboard_mode_t mode = lv_keyboard_get_mode(lv_event_get_target(e));
+    if (mode == LV_KEYBOARD_MODE_TEXT_ARABIC) {
+      if (!te_allow_arabic) {
+        lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
+        te_input_arabic = false;
+        arabic_keyboard_map_applied = false;
+        update_text_entry_direction(false);
+        return;
+      }
       apply_arabic_keyboard_map();
-    else
+      if (!te_input_arabic) {
+        te_input_arabic = true;
+        update_text_entry_direction(true);
+      }
+    } else if (mode == LV_KEYBOARD_MODE_TEXT_LOWER) {
       arabic_keyboard_map_applied = false;
+      if (te_input_arabic) {
+        te_input_arabic = false;
+        update_text_entry_direction(false);
+      }
+    }
+    // TEXT_SPECIAL and TEXT_NUM preserve the current language direction.
   }, LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(te_keyboard, te_submit, LV_EVENT_READY, nullptr);
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, LV_EVENT_CANCEL, nullptr);
