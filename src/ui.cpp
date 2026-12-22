@@ -7,6 +7,7 @@
 #include "ui.h"
 
 #include <Arduino.h>
+#include <algorithm>
 #include <lvgl.h>
 #include <Preferences.h>
 #include <math.h>
@@ -21,9 +22,9 @@
 #include "ui_theme.h"
 #include "dotfx.h"
 
-LV_FONT_DECLARE(font_cairo_dejavu_16);
-LV_FONT_DECLARE(font_cairo_dejavu_20);
-LV_FONT_DECLARE(font_cairo_dejavu_26);
+LV_FONT_DECLARE(font_cairo_notoarabic_16);
+LV_FONT_DECLARE(font_cairo_notoarabic_20);
+LV_FONT_DECLARE(font_cairo_notoarabic_26);
 
 using th::hex;
 using namespace th;
@@ -204,6 +205,8 @@ bool has_arabic_text(const char *s) {
   }
   return false;
 }
+static std::vector<std::pair<lv_obj_t *, const lv_font_t *>> arabic_font_restore;
+
 void set_text(lv_obj_t *l, const char *t) {
   const char *translated = tr(t);
   const char *cur = lv_label_get_text(l);
@@ -212,12 +215,30 @@ void set_text(lv_obj_t *l, const char *t) {
   if (has_arabic_text(translated)) {
     const lv_font_t *current_font = lv_obj_get_style_text_font(l, LV_PART_MAIN);
     const int line_height = current_font ? lv_font_get_line_height(current_font) : 20;
-    const lv_font_t *arabic_font = line_height <= 18 ? &font_cairo_dejavu_16 :
-                                   line_height <= 22 ? &font_cairo_dejavu_20 : &font_cairo_dejavu_26;
+    const lv_font_t *arabic_font = line_height <= 18 ? &font_cairo_notoarabic_16 :
+                                   line_height <= 22 ? &font_cairo_notoarabic_20 : &font_cairo_notoarabic_26;
+    auto it = std::find_if(arabic_font_restore.begin(), arabic_font_restore.end(),
+                           [l](const auto &entry) { return entry.first == l; });
+    if (it == arabic_font_restore.end()) {
+      arabic_font_restore.push_back({l, current_font});
+      lv_obj_add_event_cb(l, [](lv_event_t *e) {
+        lv_obj_t *obj = lv_event_get_target(e);
+        arabic_font_restore.erase(
+            std::remove_if(arabic_font_restore.begin(), arabic_font_restore.end(),
+                           [obj](const auto &entry) { return entry.first == obj; }),
+            arabic_font_restore.end());
+      }, LV_EVENT_DELETE, nullptr);
+    }
     lv_obj_set_style_text_font(l, arabic_font, LV_PART_MAIN);
     lv_obj_set_style_base_dir(l, LV_BASE_DIR_RTL, LV_PART_MAIN);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
   } else {
+    auto it = std::find_if(arabic_font_restore.begin(), arabic_font_restore.end(),
+                           [l](const auto &entry) { return entry.first == l; });
+    if (it != arabic_font_restore.end()) {
+      lv_obj_set_style_text_font(l, it->second, LV_PART_MAIN);
+      arabic_font_restore.erase(it);
+    }
     lv_obj_set_style_base_dir(l, LV_BASE_DIR_LTR, LV_PART_MAIN);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
   }
@@ -1112,7 +1133,7 @@ bool arabic_keyboard_map_applied = false;
 void update_text_entry_direction(bool arabic) {
   lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(pw_ta, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
-  lv_obj_set_style_text_font(pw_ta, arabic ? &font_cairo_dejavu_20 : &inter_20, 0);
+  lv_obj_set_style_text_font(pw_ta, arabic ? &font_cairo_notoarabic_20 : &inter_20, 0);
 }
 void set_keyboard_language(bool arabic) {
   if (!te_keyboard || !pw_ta) return;
@@ -1123,7 +1144,7 @@ void set_keyboard_language(bool arabic) {
                         arabic_keyboard_map, arabic_keyboard_ctrl_map);
     arabic_keyboard_map_applied = true;
     lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC);
-    lv_obj_set_style_text_font(te_keyboard, &font_cairo_dejavu_20, LV_PART_ITEMS);
+    lv_obj_set_style_text_font(te_keyboard, &font_cairo_notoarabic_20, LV_PART_ITEMS);
   } else {
     lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
     lv_obj_set_style_text_font(te_keyboard, &inter_20, LV_PART_ITEMS);
@@ -1131,7 +1152,7 @@ void set_keyboard_language(bool arabic) {
   update_text_entry_direction(arabic);
 }
 void te_submit(lv_event_t *) {
-  char buf[96];
+  char buf[256];  // 63 UTF-8 characters may require up to 252 bytes plus NUL.
   strlcpy(buf, lv_textarea_get_text(pw_ta), sizeof buf);
   if (te_done) te_done(buf);
 }
