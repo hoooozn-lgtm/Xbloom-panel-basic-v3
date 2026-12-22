@@ -346,7 +346,7 @@ void loop() {
     const size_t internal_largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
     const size_t internal_minimum = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
     const size_t psram_free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
-    Serial.printf("[mem] internal free=%u largest=%u minimum=%u PSRAM free=%u\\n",
+    Serial.printf("[mem] internal free=%u largest=%u minimum=%u PSRAM free=%u\n",
                   (unsigned)internal_free, (unsigned)internal_largest,
                   (unsigned)internal_minimum, (unsigned)psram_free);
     if (internal_largest < 16 * 1024) Serial.println("[mem] WARNING: low internal DMA-capable heap");
