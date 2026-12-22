@@ -1169,6 +1169,7 @@ static const char *arabic_keyboard_map[] = {
   "ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د", "أ", "إ", "ئ", "\n",
   LV_SYMBOL_CLOSE, "abc", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_NEW_LINE, LV_SYMBOL_OK, ""
 };
+static bool arabic_keyboard_map_applied = false;
 static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5,
   4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
@@ -1180,14 +1181,17 @@ static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map[] = {
 };
 
 void apply_arabic_keyboard_map() {
-  if (te_keyboard)
+  if (te_keyboard && !arabic_keyboard_map_applied) {
     lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC,
                         arabic_keyboard_map, arabic_keyboard_ctrl_map);
+    arabic_keyboard_map_applied = true;
+  }
 }
 
 void set_keyboard_language(bool arabic) {
   if (!te_keyboard || !pw_ta) return;
   arabic = arabic && te_allow_arabic;
+  arabic_keyboard_map_applied = false;
   lv_keyboard_set_mode(te_keyboard, arabic ? LV_KEYBOARD_MODE_TEXT_ARABIC : LV_KEYBOARD_MODE_TEXT_LOWER);
   if (arabic) apply_arabic_keyboard_map();
   lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
@@ -1261,6 +1265,8 @@ void build_text_entry() {
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *e) {
     if (lv_keyboard_get_mode(lv_event_get_target(e)) == LV_KEYBOARD_MODE_TEXT_ARABIC)
       apply_arabic_keyboard_map();
+    else
+      arabic_keyboard_map_applied = false;
   }, LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(te_keyboard, te_submit, LV_EVENT_READY, nullptr);
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, LV_EVENT_CANCEL, nullptr);
