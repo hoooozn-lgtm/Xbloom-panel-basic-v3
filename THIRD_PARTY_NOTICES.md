@@ -31,7 +31,8 @@ SOFTWARE.
 Display/touch bring-up (src/main.cpp, include/LovyanGFX_Driver.h) is adapted to Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H), using the manufacturer reference: https://github.com/Elecrow-RD/CrowPanel-5.0-HMI-ESP32-Display-800x480
 
 ## Fonts
-- Cairo Arabic: SIL Open Font License 1.1; original notice and license are retained in `src/fonts/CAIRO-OFL.txt`. The build generates size-specific LVGL C fonts from the upstream variable TTF.
+- Noto Sans Arabic: SIL Open Font License 1.1; original notice and license are retained in `src/fonts/NOTO-SANS-ARABIC-OFL.txt`. The build pins the Google Fonts source revision and generates size-specific LVGL C fonts.
+- Cairo: the old license file is retained for historical attribution only; Cairo is no longer used by the active build.
 - Inter: SIL Open Font License 1.1; original notice and license are retained in `src/fonts/`.
 - The Noto Sans Arabic license file is retained for attribution/history; the active font-generation script currently uses Cairo.
 
