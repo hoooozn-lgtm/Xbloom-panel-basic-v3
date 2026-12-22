@@ -1161,10 +1161,35 @@ bool te_allow_arabic = true;
 lv_obj_t *te_back_to = nullptr, *te_show_btn, *te_action_lbl;
 lv_obj_t *te_keyboard = nullptr, *te_lang_en = nullptr, *te_lang_ar = nullptr;
 
+// LVGL 9.1's built-in Arabic layout repeats three letters and omits أ، إ، ئ.
+// Keep its row/control geometry but replace the duplicate keys with those letters.
+static const char *arabic_keyboard_map[] = {
+  "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", LV_SYMBOL_BACKSPACE, "\n",
+  "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", LV_SYMBOL_BACKSPACE, "\n",
+  "ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د", "أ", "إ", "ئ", "\n",
+  LV_SYMBOL_CLOSE, "abc", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_NEW_LINE, LV_SYMBOL_OK, ""
+};
+static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map[] = {
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5,
+  4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+  7,
+  4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 7,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+  2, 6, 2, 3, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+};
+
+void apply_arabic_keyboard_map() {
+  if (te_keyboard)
+    lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC,
+                        arabic_keyboard_map, arabic_keyboard_ctrl_map);
+}
+
 void set_keyboard_language(bool arabic) {
   if (!te_keyboard || !pw_ta) return;
   arabic = arabic && te_allow_arabic;
   lv_keyboard_set_mode(te_keyboard, arabic ? LV_KEYBOARD_MODE_TEXT_ARABIC : LV_KEYBOARD_MODE_TEXT_LOWER);
+  if (arabic) apply_arabic_keyboard_map();
   lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(pw_ta, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   lv_obj_set_style_text_font(pw_ta, arabic ? &noto_ar_20 : &inter_20, 0);
@@ -1231,6 +1256,12 @@ void build_text_entry() {
   lv_obj_set_style_radius(te_keyboard, 8, LV_PART_ITEMS);
   lv_obj_set_style_border_width(te_keyboard, 0, LV_PART_ITEMS);
   lv_obj_set_style_shadow_width(te_keyboard, 0, LV_PART_ITEMS);
+  // The built-in "أب" key can switch back to Arabic internally; reapply the
+  // corrected Arabic layout after LVGL changes keyboard mode.
+  lv_obj_add_event_cb(te_keyboard, [](lv_event_t *e) {
+    if (lv_keyboard_get_mode(lv_event_get_target(e)) == LV_KEYBOARD_MODE_TEXT_ARABIC)
+      apply_arabic_keyboard_map();
+  }, LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(te_keyboard, te_submit, LV_EVENT_READY, nullptr);
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, LV_EVENT_CANCEL, nullptr);
 }
