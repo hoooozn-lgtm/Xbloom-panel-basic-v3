@@ -259,11 +259,6 @@ bool local_time(struct tm *out) {
   return true;
 }
 
-void update_page(bool) {}  // OTA is disabled on the single-slot 4 MB target.
-Upd update_state() { return Upd::Idle; }
-int update_progress() { return 0; }
-const char *update_error() { return "OTA is disabled on the 4 MB single-slot build"; }
-
 bool pref_clock() { return g_pref_clock; }
 void set_pref_clock(bool on) { Lock l; g_pref_clock = on; if (!prefs.putBool("clock", on)) Serial.println("[wifi] failed to save clock preference"); }
 bool pref_night_off() { return g_pref_night; }
