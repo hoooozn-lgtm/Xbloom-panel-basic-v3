@@ -831,7 +831,12 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_set_style_border_width(d, 0, 0);
   lv_obj_set_style_radius(d, 10, 0);
   lv_obj_set_style_text_color(d, hex(TEXT), 0);
-  lv_obj_set_style_text_font(d, &inter_16, 0);
+  // Arabic dropdown values must use a font that contains Arabic glyphs.
+  // Inter is Latin-only; using it here caused the square placeholders seen in
+  // the sleep/clock-colour selectors.
+  const lv_font_t *value_font = ui_language == 1 ? &lv_font_dejavu_16_persian_hebrew : &inter_16;
+  const lv_font_t *list_font = ui_language == 1 ? &lv_font_dejavu_16_persian_hebrew : &inter_20;
+  lv_obj_set_style_text_font(d, value_font, LV_PART_MAIN);
   lv_obj_set_style_pad_hor(d, 12, 0);
   lv_obj_set_style_pad_ver(d, 9, 0);
   lv_obj_set_style_text_font(d, &lv_font_montserrat_14, LV_PART_INDICATOR);  // the arrow is an icon glyph
@@ -841,7 +846,8 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_set_style_border_width(l, 0, 0);
   lv_obj_set_style_radius(l, 12, 0);
   lv_obj_set_style_text_color(l, hex(TEXT), 0);
-  lv_obj_set_style_text_font(l, &inter_20, 0);
+  lv_obj_set_style_text_font(l, list_font, LV_PART_MAIN);
+  lv_obj_set_style_text_font(l, list_font, LV_PART_SELECTED);
   lv_obj_set_style_text_line_space(l, 18, 0);
   lv_obj_set_style_pad_all(l, 10, 0);
   lv_obj_set_style_max_height(l, 300, 0);
@@ -923,6 +929,9 @@ void build_settings_page(lv_obj_t *page) {
   });
   lv_dropdown_set_selected(language_dd, ui_language);
   lv_obj_set_style_text_font(language_dd, &lv_font_dejavu_16_persian_hebrew, LV_PART_MAIN);
+  lv_obj_t *language_list = lv_dropdown_get_list(language_dd);
+  lv_obj_set_style_text_font(language_list, &lv_font_dejavu_16_persian_hebrew, LV_PART_MAIN);
+  lv_obj_set_style_text_font(language_list, &lv_font_dejavu_16_persian_hebrew, LV_PART_SELECTED);
   refresh_screen_prefs();
 
   lv_obj_t *c3 = section(page, "ABOUT", M, y0 + 24 + 5 * rh + G, cw, 1, rh);
