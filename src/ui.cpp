@@ -8,6 +8,7 @@
 
 #include <Arduino.h>
 #include <lvgl.h>
+#include <Preferences.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -20,10 +21,33 @@
 #include "ui_theme.h"
 #include "dotfx.h"
 
+LV_FONT_DECLARE(cairo_dejavu_16);
+LV_FONT_DECLARE(cairo_dejavu_20);
+LV_FONT_DECLARE(cairo_dejavu_26);
+
 using th::hex;
 using namespace th;
 
 namespace {
+
+// UI language: 0 = English, 1 = Arabic. Stored independently from network settings.
+int ui_language = 0;
+lv_obj_t *language_dd = nullptr;
+void load_language() {
+  Preferences p;
+  if (p.begin("panel_ui", true)) {
+    ui_language = p.getUChar("language", 0) == 1 ? 1 : 0;
+    p.end();
+  }
+}
+void save_language(int lang) {
+  ui_language = lang == 1 ? 1 : 0;
+  Preferences p;
+  if (p.begin("panel_ui", false)) {
+    p.putUChar("language", (uint8_t)ui_language);
+    p.end();
+  }
+}
 
 // ============================================================================
 // state
@@ -779,7 +803,7 @@ void build_settings_page(lv_obj_t *page) {
   lv_obj_align(st_sync_val, LV_ALIGN_RIGHT_MID, -(16 + 120 + 12), 0);
   set_text(st_ver_val, FW_VERSION);
 
-  lv_obj_t *c2 = section(page, "SCREEN", x2, y0, cw, 4, rh);
+  lv_obj_t *c2 = section(page, "SCREEN", x2, y0, cw, 5, rh);
   lv_obj_t *r1 = row(c2, 0, rh, "Clock when idle", nullptr, nullptr);
   sw_clock = toggle(r1, net::pref_clock(), [](lv_event_t *e) {
     net::set_pref_clock(lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED));
@@ -797,9 +821,15 @@ void build_settings_page(lv_obj_t *page) {
   sw_night = toggle(r2, net::pref_night_off(), [](lv_event_t *e) {
     net::set_pref_night_off(lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED));
   });
+  lv_obj_t *rl = row(c2, 4, rh, "Language", nullptr, nullptr);
+  language_dd = dropdown(rl, "EN\\nAR", [](lv_event_t *e) {
+    save_language(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) == 1 ? 1 : 0);
+    show_toast("Restart the panel to apply language.");
+  });
+  lv_dropdown_set_selected(language_dd, ui_language);
   refresh_screen_prefs();
 
-  lv_obj_t *c3 = section(page, "ABOUT", M, y0 + 24 + 4 * rh + G, cw, 1, rh);
+  lv_obj_t *c3 = section(page, "ABOUT", M, y0 + 24 + 5 * rh + G, cw, 1, rh);
   row(c3, 0, rh, "Machine", &st_machine_val, nullptr);
   set_text(st_machine_val, "Not connected");
 }
@@ -939,14 +969,54 @@ void open_wifi(lv_event_t *) {
 // ---- text entry (keyboard screen): Wi-Fi password, recipe name, account sign-in ----
 typedef void (*TextDone)(const char *text);
 TextDone te_done = nullptr;
+bool te_allow_arabic = true;
+bool te_input_arabic = false;
 lv_obj_t *te_back_to = nullptr, *te_show_btn, *te_action_lbl;
+lv_obj_t *te_keyboard = nullptr, *te_lang_globe = nullptr;
 
+static const char *arabic_keyboard_map[] = {
+  "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", LV_SYMBOL_BACKSPACE, "\\n",
+  "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", LV_SYMBOL_BACKSPACE, "\\n",
+  "ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د", "أ", "إ", "ئ", "\\n",
+  LV_SYMBOL_CLOSE, "abc", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_NEW_LINE, LV_SYMBOL_OK, ""
+};
+static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map[] = {
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5,
+  4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+  7,
+  4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 7,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+  2, 6, 2, 3, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+};
+bool arabic_keyboard_map_applied = false;
+
+void update_text_entry_direction(bool arabic) {
+  lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
+  lv_obj_set_style_text_align(pw_ta, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+  lv_obj_set_style_text_font(pw_ta, arabic ? &cairo_dejavu_20 : &inter_20, 0);
+}
+void set_keyboard_language(bool arabic) {
+  if (!te_keyboard || !pw_ta) return;
+  arabic = arabic && te_allow_arabic;
+  te_input_arabic = arabic;
+  if (arabic) {
+    lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC,
+                        arabic_keyboard_map, arabic_keyboard_ctrl_map);
+    arabic_keyboard_map_applied = true;
+    lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC);
+    lv_obj_set_style_text_font(te_keyboard, &cairo_dejavu_20, LV_PART_ITEMS);
+  } else {
+    lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
+    lv_obj_set_style_text_font(te_keyboard, &inter_20, LV_PART_ITEMS);
+  }
+  update_text_entry_direction(arabic);
+}
 void te_submit(lv_event_t *) {
   char buf[96];
   strlcpy(buf, lv_textarea_get_text(pw_ta), sizeof buf);
   if (te_done) te_done(buf);
 }
-
 void build_text_entry() {
   scr_pass = new_screen(BG);
   sub_header(scr_pass, "", [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, &pw_title);
@@ -973,30 +1043,35 @@ void build_text_entry() {
   lv_obj_t *act = pill(scr_pass, W - M - 120, 100, 120, 56, "Join", 0xFFFFFF, 0x000000, te_submit);
   te_action_lbl = lv_obj_get_child(act, 0);
 
-  lv_obj_t *kb = lv_keyboard_create(scr_pass);
-  lv_obj_set_size(kb, W, H - 176);
-  lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
-  lv_keyboard_set_textarea(kb, pw_ta);
-  lv_obj_set_style_bg_color(kb, hex(0x1C1C1E), 0);
-  lv_obj_set_style_border_width(kb, 0, 0);
-  lv_obj_set_style_pad_all(kb, 8, 0);
-  lv_obj_set_style_pad_gap(kb, 8, 0);
-  lv_obj_set_style_bg_color(kb, hex(0x3A3A3C), LV_PART_ITEMS);
-  lv_obj_set_style_bg_color(kb, hex(0x5A5A5E), LV_PART_ITEMS | LV_STATE_PRESSED);
-  lv_obj_set_style_bg_color(kb, hex(0x2A2A2C), LV_PART_ITEMS | LV_STATE_CHECKED);
-  set_text_color(kb, hex(TEXT), LV_PART_ITEMS);
-  set_text_color(kb, hex(TEXT), LV_PART_ITEMS | LV_STATE_CHECKED);
-  lv_obj_set_style_text_opa(kb, LV_OPA_COVER, LV_PART_ITEMS | LV_STATE_CHECKED);
-  lv_obj_set_style_text_font(kb, &lv_font_montserrat_20, LV_PART_ITEMS);
-  lv_obj_set_style_radius(kb, 8, LV_PART_ITEMS);
-  lv_obj_set_style_border_width(kb, 0, LV_PART_ITEMS);
-  lv_obj_set_style_shadow_width(kb, 0, LV_PART_ITEMS);
-  lv_obj_add_event_cb(kb, te_submit, LV_EVENT_READY, nullptr);  // the keyboard's check key
-  lv_obj_add_event_cb(kb, [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, LV_EVENT_CANCEL, nullptr);
-}
+  te_lang_globe = pill(scr_pass, W - M - 54, 160, 44, 36, LV_SYMBOL_GPS, 0x2C2C2E, TEXT,
+                       [](lv_event_t *) { set_keyboard_language(!te_input_arabic); });
 
+  te_keyboard = lv_keyboard_create(scr_pass);
+  lv_obj_set_size(te_keyboard, W, H - 204);
+  lv_obj_align(te_keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_keyboard_set_textarea(te_keyboard, pw_ta);
+  lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x1C1C1E), 0);
+  lv_obj_set_style_border_width(te_keyboard, 0, 0);
+  lv_obj_set_style_pad_all(te_keyboard, 8, 0);
+  lv_obj_set_style_pad_gap(te_keyboard, 8, 0);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x3A3A3C), LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x5A5A5E), LV_PART_ITEMS | LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x2A2A2C), LV_PART_ITEMS | LV_STATE_CHECKED);
+  set_text_color(te_keyboard, hex(TEXT), LV_PART_ITEMS);
+  set_text_color(te_keyboard, hex(TEXT), LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_text_opa(te_keyboard, LV_OPA_COVER, LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_text_font(te_keyboard, &inter_20, LV_PART_ITEMS);
+  lv_obj_set_style_radius(te_keyboard, 8, LV_PART_ITEMS);
+  lv_obj_set_style_border_width(te_keyboard, 0, LV_PART_ITEMS);
+  lv_obj_set_style_shadow_width(te_keyboard, 0, LV_PART_ITEMS);
+  lv_obj_add_event_cb(te_keyboard, te_submit, LV_EVENT_READY, nullptr);
+  lv_obj_add_event_cb(te_keyboard, [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, LV_EVENT_CANCEL, nullptr);
+}
 void open_text_entry(const char *title, const char *initial, const char *placeholder, bool secret,
-                     const char *action, lv_obj_t *back_to, TextDone done, int max_len = 63) {
+                     const char *action, lv_obj_t *back_to, TextDone done, int max_len = 63,
+                     bool allow_arabic = true) {
+  te_allow_arabic = allow_arabic;
   set_text(pw_title, title);
   lv_textarea_set_max_length(pw_ta, max_len);
   lv_textarea_set_text(pw_ta, initial);
@@ -1005,16 +1080,17 @@ void open_text_entry(const char *title, const char *initial, const char *placeho
   set_text(pw_show_lbl, "Show");
   set_text(te_action_lbl, action);
   show(te_show_btn, secret);
+  show(te_lang_globe, te_allow_arabic);
   lv_obj_set_size(pw_ta, W - 2 * M - (secret ? 2 : 1) * (120 + 12), 56);
   te_back_to = back_to;
   te_done = done;
+  set_keyboard_language(ui_language == 1);
   load(scr_pass, Anim::PushLeft);
 }
-
 void open_password(const char *ssid) {
   strlcpy(pw_ssid, ssid, sizeof pw_ssid);
   char buf[64];
-  snprintf(buf, sizeof buf, "Join \"%s\"", ssid);
+  snprintf(buf, sizeof buf, "Join \\"%s\\"", ssid);
   open_text_entry(buf, "", "Password", true, "Join", scr_wifi, [](const char *t) {
     net::join(pw_ssid, t);
     refresh_wifi_status();
@@ -2400,6 +2476,7 @@ namespace ui {
 
 void begin() {
   storage::begin();
+  load_language();
   load_lib();
   build_home_screen();
   build_grinder();
