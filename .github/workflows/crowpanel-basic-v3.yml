@@ -29,8 +29,13 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install PlatformIO
-        run: python -m pip install --upgrade platformio
+      - name: Install PlatformIO and font tooling
+        run: |
+          python -m pip install --upgrade platformio fonttools
+          npm install --global lv_font_conv
+
+      - name: Generate Cairo Regular and Bold LVGL fonts
+        run: python scripts/generate_cairo_fonts.py
 
       - name: Build CrowPanel Basic 5.0 V3.0
         run: pio run -e crowpanel-basic-50-v3
