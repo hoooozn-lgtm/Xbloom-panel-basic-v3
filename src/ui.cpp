@@ -82,6 +82,8 @@ const char *tr(const char *s) {
     {"Email", "البريد الإلكتروني"}, {"Next", "التالي"}, {"Sign out?", "تسجيل الخروج؟"},
     {"Connected", "متصل"}, {"Searching", "جارٍ البحث"}, {"Starting", "جارٍ البدء"},
     {"Your coffee", "قهوتك"}, {"Command failed", "فشل تنفيذ الأمر"},
+    {"Enjoy", "استمتع"}, {"Paused", "متوقف مؤقتاً"}, {"Time", "الوقت"},
+    {"PAUSE", "إيقاف مؤقت"}, {"RESUME", "استئناف"},
     {"Restart the panel to apply Arabic.", "أعد تشغيل الشاشة لتطبيق العربية."},
     {"Restart the panel to apply English.", "أعد تشغيل الشاشة لتطبيق الإنجليزية."},
     {"Connect to Wi-Fi first (Settings > Wi-Fi)", "اتصل بشبكة واي فاي أولاً من الإعدادات."},
@@ -2527,6 +2529,9 @@ void handle(const UiEvent &e) {
 
 // ============================================================================
 namespace ui {
+
+const char *translate(const char *text) { return tr(text); }
+bool is_arabic() { return ui_language == 1; }
 
 void begin() {
   load_language();
