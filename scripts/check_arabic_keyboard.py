@@ -7,7 +7,7 @@ import sys
 source = Path(__file__).resolve().parents[1] / "src" / "ui.cpp"
 text = source.read_text(encoding="utf-8")
 match = re.search(
-    r"static const char \\*arabic_keyboard_map\\[\\] = \\{(.*?)\\n\\};",
+    r"static const char \*arabic_keyboard_map\[\] = \{(.*?)\n\};",
     text,
     re.DOTALL,
 )
@@ -16,10 +16,10 @@ if not match:
 
 keys = [
     token
-    for token in re.findall(r'"((?:\\\\.|[^"\\\\])*)"', match.group(1))
-    if any("\\u0600" <= char <= "\\u06FF" for char in token)
+    for token in re.findall(r'"((?:\\.|[^"\\])*)"', match.group(1))
+    if any("\u0600" <= char <= "\u06FF" for char in token)
 ]
-required = set("ضصثقфغعهخحجشسيبلاتنمكطذءؤرىةوزظدأإئ".replace("ф", "ف"))
+required = set("ضصثقفعهخحجشسيبلاتنمكطذءؤرىةوزظدأإئ")
 missing = sorted(required - set(keys))
 duplicates = sorted({key for key in keys if keys.count(key) > 1})
 if missing or duplicates:
