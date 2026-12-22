@@ -11,7 +11,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (
     "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/"
-    "ofl/notokufiarabic/NotoKufiArabic%5Bwght%5D.ttf"
+    "ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf"
 )
 
 # Keep Arabic core letters, Arabic-Indic digits, punctuation, vowel marks,
@@ -38,13 +38,13 @@ REQUIRED = {
     0x0629, 0x0649, 0x064A, 0xFEFB, 0xFEFC,
 }
 
-with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
+with tempfile.TemporaryDirectory(prefix="cairo-ar-lvgl-") as tmp:
     tmp = Path(tmp)
-    variable = tmp / "NotoKufiArabic-variable.ttf"
+    variable = tmp / "Cairo-variable.ttf"
     urllib.request.urlretrieve(SOURCE, variable)
 
     for weight, suffix in ((400, ""), (700, "b")):
-        instance = tmp / f"NotoKufiArabic-{weight}.ttf"
+        instance = tmp / f"Cairo-{weight}.ttf"
         font = TTFont(variable)
         instantiateVariableFont(font, {"wght": weight, "slnt": 0}, inplace=True)
         cmap = set().union(*(table.cmap.keys() for table in font["cmap"].tables))
