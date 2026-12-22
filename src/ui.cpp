@@ -82,7 +82,7 @@ const char *tr(const char *s) {
     {"Email", "البريد الإلكتروني"}, {"Next", "التالي"}, {"Sign out?", "تسجيل الخروج؟"},
     {"Connected", "متصل"}, {"Searching", "جارٍ البحث"}, {"Starting", "جارٍ البدء"},
     {"Your coffee", "قهوتك"}, {"Command failed", "فشل تنفيذ الأمر"},
-    {"Enjoy", "استمتع"}, {"Paused", "متوقف مؤقتاً"}, {"Time", "الوقت"},
+    {"Enjoy", "استمتع"}, {"Paused", "متوقف مؤقتاً"}, ,
     {"PAUSE", "إيقاف مؤقت"}, {"RESUME", "استئناف"},
     {"Restart the panel to apply Arabic.", "أعد تشغيل الشاشة لتطبيق العربية."},
     {"Restart the panel to apply English.", "أعد تشغيل الشاشة لتطبيق الإنجليزية."},
@@ -92,7 +92,10 @@ const char *tr(const char *s) {
     {"Sign in with your xBloom app email and password to bring your recipes to the panel. ", "سجّل الدخول ببريدك وكلمة مرور تطبيق xBloom لنقل وصفاتك إلى الشاشة."},
     {"The panel saves your password so it can sign in again by itself.", "تحفظ الشاشة كلمة المرور لتسجيل الدخول تلقائياً لاحقاً."},
     {"The recipe is loaded on the machine.\\nPut your cup on the scale, then start.", "تم تحميل الوصفة على الماكينة.\\nضع كوبك على الميزان ثم ابدأ."},
-    {"POURS", "الدفعات"}, {"START", "ابدأ"}
+    {"POURS", "الدفعات"}, {"START", "ابدأ"},
+    {"Wrong email or password", "البريد الإلكتروني أو كلمة المرور غير صحيحة"},
+    {"Cloud service unavailable or busy", "خدمة الحساب غير متاحة أو مشغولة"},
+    {"No Wi-Fi", "لا يوجد اتصال واي فاي"}
   };
   for (const auto &p : words) if (strcmp(s, p.en) == 0) return p.ar;
   return s;
@@ -931,9 +934,10 @@ void refresh_sync_row() {
   if (!ls) { set_text(st_sync_val, ""); return; }
   struct tm t;
   localtime_r(&ls, &t);
-  char hm[12], b[24];
+  char hm[12], b[48];
   format_clock(t, hm, sizeof hm);
-  snprintf(b, sizeof b, "Synced %s", hm);
+  if (ui_language == 1) snprintf(b, sizeof b, "تمت المزامنة %s", hm);
+  else snprintf(b, sizeof b, "Synced %s", hm);
   set_text(st_sync_val, b);
 }
 
@@ -2337,14 +2341,20 @@ void handle_cloud(const cloud::Event &e) {
       }
       break;
     case cloud::Ev::PushFailed: {
-      char buf[160];
-      snprintf(buf, sizeof buf, "Saved on the panel, but not to your account: %s", e.msg);
+      char buf[192];
+      if (ui_language == 1)
+        snprintf(buf, sizeof buf, "حُفظت على الشاشة، لكن لم يُحفظ في حسابك: %.120s", e.msg);
+      else
+        snprintf(buf, sizeof buf, "Saved on the panel, but not to your account: %.120s", e.msg);
       show_toast(buf);
       break;
     }
     case cloud::Ev::RemoveFailed: {
-      char buf[160];
-      snprintf(buf, sizeof buf, "Couldn't delete it from your account: %s", e.msg);
+      char buf[192];
+      if (ui_language == 1)
+        snprintf(buf, sizeof buf, "تعذّر حذفه من حسابك: %.120s", e.msg);
+      else
+        snprintf(buf, sizeof buf, "Couldn't delete it from your account: %.120s", e.msg);
       show_toast(buf);
       break;
     }
