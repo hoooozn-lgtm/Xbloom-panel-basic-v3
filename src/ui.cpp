@@ -1163,6 +1163,7 @@ void build_text_entry() {
 
   te_lang_globe = pill(scr_pass, W - M - 54, 160, 44, 36, "◎", 0x2C2C2E, TEXT,
                        [](lv_event_t *) { set_keyboard_language(!te_input_arabic); });
+  show(lv_obj_get_child(te_lang_globe, 0), false);
   lv_obj_t *globe = lv_obj_create(te_lang_globe);
   lv_obj_remove_style_all(globe);
   lv_obj_set_size(globe, 22, 22);
@@ -2386,7 +2387,7 @@ void build_account() {
         cloud::sign_in(ac_email, pw);
         refresh_account();
         load(scr_account, Anim::PopRight);
-      });
+      }, 63, false);
     });
   });
   ac_primary_lbl = lv_obj_get_child(ac_primary, 0);
