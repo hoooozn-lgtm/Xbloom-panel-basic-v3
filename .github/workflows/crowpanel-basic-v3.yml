@@ -64,27 +64,55 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
-          app = Path(".pio/build/crowpanel-basic-50-v3/firmware.bin")
-          factory = Path(".pio/build/crowpanel-basic-50-v3/firmware.factory.bin")
-          app_limit = 0x350000
-          if not app.is_file() or not factory.is_file():
-              raise SystemExit("Required firmware image is missing")
-          print(f"Application image: {app.stat().st_size} bytes")
-          print(f"Factory image: {factory.stat().st_size} bytes")
-          print(f"Factory app partition limit: {app_limit} bytes")
+          import csv
+          import hashlib
+          import os
+
+          root = Path(".pio/build/crowpanel-basic-50-v3")
+          app = root / "firmware.bin"
+          factory = root / "firmware.factory.bin"
+          partition_csv = Path("partitions-basic-v3.csv")
+          if not app.is_file() or not factory.is_file() or not partition_csv.is_file():
+              raise SystemExit("Required firmware image or partition table is missing")
+
+          rows = list(csv.reader(partition_csv.read_text(encoding="utf-8").splitlines()))
+          factory_row = next(
+              (row for row in rows if len(row) >= 5 and row[0].strip() == "factory" and row[1].strip() == "app"),
+              None,
+          )
+          if factory_row is None:
+              raise SystemExit("Factory application partition was not found")
+          app_offset = int(factory_row[3].strip(), 0)
+          app_limit = int(factory_row[4].strip(), 0)
+          flash_size = 0x400000
+
+          if app_offset + app_limit > flash_size:
+              raise SystemExit("Factory application partition exceeds 4 MB flash")
           if app.stat().st_size > app_limit:
               raise SystemExit("Application image exceeds the factory partition")
-          import hashlib
-          digest = hashlib.sha256(app.read_bytes()).hexdigest()
-          Path(".pio/build/crowpanel-basic-50-v3/firmware.sha256").write_text(
-              f"{digest}  firmware.bin\n", encoding="utf-8")
-          Path(".pio/build/crowpanel-basic-50-v3/build-info.txt").write_text(
-              "Board: Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)\n"
-              "MCU: ESP32-S3-WROOM-1-N4R8\n"
-              "Flash: 4MB\nPSRAM: 8MB OPI\n"
-              f"Firmware size: {app.stat().st_size} bytes\n"
-              f"Factory partition limit: {app_limit} bytes\n"
-              f"SHA256: {digest}\n", encoding="utf-8")
+          if factory.stat().st_size > flash_size:
+              raise SystemExit("Factory image exceeds physical 4 MB flash")
+
+          app_digest = hashlib.sha256(app.read_bytes()).hexdigest()
+          factory_digest = hashlib.sha256(factory.read_bytes()).hexdigest()
+          (root / "firmware.sha256").write_text(
+              f"{app_digest}  firmware.bin\\n{factory_digest}  firmware.factory.bin\\n",
+              encoding="utf-8",
+          )
+          (root / "build-info.txt").write_text(
+              "Board: Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)\\n"
+              "MCU: ESP32-S3-WROOM-1-N4R8\\n"
+              "Flash: 4MB\\nPSRAM: 8MB OPI\\n"
+              f"Commit: {os.environ.get('GITHUB_SHA', 'unknown')}\\n"
+              f"Workflow run: {os.environ.get('GITHUB_RUN_NUMBER', 'unknown')}\\n"
+              f"Application size: {app.stat().st_size} bytes\\n"
+              f"Factory app partition: offset 0x{app_offset:X}, size {app_limit} bytes\\n"
+              f"Factory image size: {factory.stat().st_size} bytes\\n"
+              f"Application SHA256: {app_digest}\\n"
+              f"Factory SHA256: {factory_digest}\\n",
+              encoding="utf-8",
+          )
+          print((root / "build-info.txt").read_text(encoding="utf-8"))
           PY
 
       - name: Upload firmware and build metadata
