@@ -19,6 +19,12 @@
 #if !defined(CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP) || !CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP
 #error "Wi-Fi/lwIP buffers must prefer PSRAM to preserve internal DMA memory"
 #endif
+#if !defined(CONFIG_LCD_RGB_ISR_IRAM_SAFE) || !CONFIG_LCD_RGB_ISR_IRAM_SAFE
+#error "RGB LCD ISR must be IRAM-safe for reliable DMA operation"
+#endif
+#if !defined(CONFIG_LCD_RGB_RESTART_IN_VSYNC) || !CONFIG_LCD_RGB_RESTART_IN_VSYNC
+#error "RGB DMA must resynchronize at VSYNC"
+#endif
 #include <Arduino.h>
 #include <algorithm>
 #include <Wire.h>
