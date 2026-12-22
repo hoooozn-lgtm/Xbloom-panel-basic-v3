@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
             name = f"noto_ar_{size}{suffix}"
             output = ROOT / "src" / "fonts" / f"{name}.c"
             subprocess.run([
-                "npx", "--yes", "lv_font_conv",
+                "npx", "--yes", "lv_font_conv@1.5.3",
                 "--font", str(instance),
                 "--size", str(size),
                 "--bpp", "4",
