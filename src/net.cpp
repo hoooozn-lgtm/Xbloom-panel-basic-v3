@@ -27,7 +27,7 @@ uint32_t g_connect_started = 0;
 net::Ap g_aps[24];
 int g_n_aps = 0;
 bool g_pref_clock = true, g_pref_night = false;
-int g_pref_sleep = 3, g_pref_ccolor = 0;
+int g_pref_sleep = 3, g_pref_ccolor = 0, g_pref_brightness = 75;
 bool g_mdns = false, g_ntp = false;
 
 struct Lock {
@@ -179,6 +179,7 @@ void begin() {
   g_pref_night = prefs.getBool("night", false);
   g_pref_sleep = prefs.getInt("sleep", 3);
   g_pref_ccolor = prefs.getInt("ccolor", 0);
+  g_pref_brightness = std::max(10, std::min(100, prefs.getInt("brightness", 75)));
   String s = prefs.getString("ssid", ""), p = prefs.getString("pass", "");
   strlcpy(g_ssid, s.c_str(), sizeof g_ssid);
   strlcpy(g_pass, p.c_str(), sizeof g_pass);
@@ -270,5 +271,12 @@ int pref_sleep_min() { return g_pref_sleep; }
 void set_pref_sleep_min(int m) { Lock l; g_pref_sleep = m; if (!prefs.putInt("sleep", m)) Serial.println("[wifi] failed to save sleep preference"); }
 int pref_clock_color() { return g_pref_ccolor; }
 void set_pref_clock_color(int c) { Lock l; g_pref_ccolor = c; if (!prefs.putInt("ccolor", c)) Serial.println("[wifi] failed to save clock colour preference"); }
+int pref_brightness() { return g_pref_brightness; }
+void set_pref_brightness(int percent) {
+  const int value = std::max(10, std::min(100, percent));
+  Lock l;
+  g_pref_brightness = value;
+  if (!prefs.putInt("brightness", value)) Serial.println("[wifi] failed to save backlight brightness");
+}
 
 }  // namespace net
