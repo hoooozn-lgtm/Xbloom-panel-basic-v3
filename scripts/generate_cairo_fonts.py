@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build size-matched LVGL Noto Sans Arabic fonts with verified presentation-form coverage."""
+"""Build size-matched LVGL Noto Kufi Arabic fonts with verified presentation-form coverage."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -11,7 +11,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (
     "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/"
-    "ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf"
+    "ofl/notokufiarabic/NotoKufiArabic%5Bwght%5D.ttf"
 )
 RANGES = (
     "0x20-0x7E,0xA0-0xFF,0x600-0x6FF,"
@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
     for weight, suffix in ((400, ""), (700, "b")):
         instance = tmp / f"NotoSansArabic-{weight}.ttf"
         font = TTFont(variable)
-        instantiateVariableFont(font, {"wght": weight, "wdth": 100}, inplace=True)
+        instantiateVariableFont(font, {"wght": weight}, inplace=True)
         cmap = set().union(*(table.cmap.keys() for table in font["cmap"].tables))
         presentation_forms = sum(1 for cp in range(0xFE70, 0xFF00) if cp in cmap)
         if presentation_forms < 100 or 0xFEFB not in cmap or 0xFEFC not in cmap:
