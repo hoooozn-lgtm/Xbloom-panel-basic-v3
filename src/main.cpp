@@ -70,7 +70,7 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
     (void)xSemaphoreTake(vsync_sem, 0);  // discard a VSYNC from the previous frame
     const esp_err_t draw_result = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
     if (draw_result == ESP_OK) {
-      if (xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(100)) != pdTRUE) ++display_flush_timeouts;
+      if (xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(60)) != pdTRUE) ++display_flush_timeouts;
     } else {
       ++display_flush_errors;
       Serial.printf("[display] framebuffer switch failed: 0x%X\n", (unsigned)draw_result);
