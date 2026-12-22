@@ -100,7 +100,7 @@ static void apply_screen_backlight() {
   if (level == last_backlight_level) return;
   last_backlight_level = level;
   backlight(level);
-  Serial.printf("[backlight] mode=%s duty=%u user=%d%% screen=%u\\n",
+  Serial.printf("[backlight] mode=%s duty=%u user=%d%% screen=%u\n",
                 backlight_pwm_ready ? "PWM" : "binary", level,
                 net::pref_brightness(), (unsigned)screen);
 }
