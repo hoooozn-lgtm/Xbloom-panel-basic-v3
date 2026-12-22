@@ -14,14 +14,13 @@ SOURCE = (
     "ofl/notokufiarabic/NotoKufiArabic%5Bwght%5D.ttf"
 )
 
-# Arabic core letters (including hamza forms), Arabic-Indic digits, punctuation,
-# and Arabic Presentation Forms-A used by LVGL contextual shaping. Latin glyphs
-# are deliberately omitted: each generated font falls back to its matching Inter
-# font, avoiding the same ASCII/Latin bitmaps being embedded eight times.
+# Keep Arabic core letters (including hamzas), Arabic-Indic digits, punctuation,
+# and letter presentation forms. FE70-FE7F are vowel/diacritic forms and omitted.
+# Latin glyphs are supplied by the matching Inter fallback instead.
 RANGES = (
     "0x60C,0x61B,0x61F,"
     "0x621-0x64A,0x660-0x669,"
-    "0xFE70-0xFEFC"
+    "0xFE80-0xFEFC"
 )
 SIZES = (16, 20, 26, 34)
 FALLBACKS = {
@@ -38,7 +37,6 @@ REQUIRED = {
     0x0621, 0x0622, 0x0623, 0x0624, 0x0625, 0x0626, 0x0627,
     0x0629, 0x0649, 0x064A, 0xFEFB, 0xFEFC,
 }
-FORBIDDEN = set(range(0x064B, 0x0660)) | {0x0670} | set(range(0x06D6, 0x06EE))
 
 with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
     tmp = Path(tmp)
@@ -55,9 +53,6 @@ with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
         if missing:
             raise SystemExit("Noto Kufi Arabic is missing required Arabic glyphs: " +
                              ", ".join(f"U+{cp:04X}" for cp in missing))
-        if FORBIDDEN & set(cp for cp in cmap if cp in FORBIDDEN):
-            # Source-font presence is fine; these codepoints are excluded by RANGES.
-            pass
         font.save(instance)
 
         for size in SIZES:
