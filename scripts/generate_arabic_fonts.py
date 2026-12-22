@@ -65,7 +65,7 @@ REQUIRED = (
 with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
     tmp = Path(tmp)
     variable = tmp / "NotoSansArabic-variable.ttf"
-    urllib.request.urlretrieve(SOURCE, variable)
+    with urllib.request.urlopen(SOURCE, timeout=30) as response:\n        variable.write_bytes(response.read())
 
     for weight, suffix in ((400, ""), (700, "b")):
         instance = tmp / f"NotoSansArabic-{weight}.ttf"
