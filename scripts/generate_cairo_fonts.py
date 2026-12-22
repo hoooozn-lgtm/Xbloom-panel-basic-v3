@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build size-matched LVGL Noto Kufi Arabic fonts without Arabic diacritics."""
+"""Generate compact Arabic LVGL fonts; Latin glyphs fall back to Inter."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -13,32 +13,53 @@ SOURCE = (
     "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/"
     "ofl/notokufiarabic/NotoKufiArabic%5Bwght%5D.ttf"
 )
-# Keep Arabic letters, digits, punctuation, and presentation forms.
-# Deliberately omit Arabic combining marks/diacritics (U+064B-U+065F,
-# U+0670, and Quranic annotation marks U+06D6-U+06ED).
+
+# Arabic core letters (including hamza forms), Arabic-Indic digits, punctuation,
+# and Arabic Presentation Forms-A used by LVGL contextual shaping. Latin glyphs
+# are deliberately omitted: each generated font falls back to its matching Inter
+# font, avoiding the same ASCII/Latin bitmaps being embedded eight times.
 RANGES = (
-    "0x20-0x7E,0xA0-0xFF,"
-    "0x600-0x64A,0x660-0x66F,0x671-0x6D5,0x6EE-0x6FF,"
-    "0xFB50-0xFDFF,0xFE70-0xFEFF,"
-    "0x2010-0x2026,0x2030-0x203A,0x20AC"
+    "0x60C,0x61B,0x61F,"
+    "0x621-0x64A,0x660-0x669,"
+    "0xFE70-0xFEFC"
 )
 SIZES = (16, 20, 26, 34)
+FALLBACKS = {
+    "noto_ar_16": "inter_16",
+    "noto_ar_20": "inter_20",
+    "noto_ar_26": "inter_26b",
+    "noto_ar_34": "inter_34b",
+    "noto_ar_16b": "inter_16",
+    "noto_ar_20b": "inter_20b",
+    "noto_ar_26b": "inter_26b",
+    "noto_ar_34b": "inter_34b",
+}
+REQUIRED = {
+    0x0621, 0x0622, 0x0623, 0x0624, 0x0625, 0x0626, 0x0627,
+    0x0629, 0x0649, 0x064A, 0xFEFB, 0xFEFC,
+}
+FORBIDDEN = set(range(0x064B, 0x0660)) | {0x0670} | set(range(0x06D6, 0x06EE))
 
 with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
     tmp = Path(tmp)
     variable = tmp / "NotoKufiArabic-variable.ttf"
     urllib.request.urlretrieve(SOURCE, variable)
+
     for weight, suffix in ((400, ""), (700, "b")):
         instance = tmp / f"NotoKufiArabic-{weight}.ttf"
         font = TTFont(variable)
         instantiateVariableFont(font, {"wght": weight}, inplace=True)
         cmap = set().union(*(table.cmap.keys() for table in font["cmap"].tables))
-        presentation_forms = sum(1 for cp in range(0xFE70, 0xFF00) if cp in cmap)
-        if presentation_forms < 100 or 0xFEFB not in cmap or 0xFEFC not in cmap:
-            raise SystemExit(
-                f"Noto Kufi Arabic is missing LVGL presentation forms: {presentation_forms} glyphs"
-            )
+
+        missing = sorted(REQUIRED - cmap)
+        if missing:
+            raise SystemExit("Noto Kufi Arabic is missing required Arabic glyphs: " +
+                             ", ".join(f"U+{cp:04X}" for cp in missing))
+        if FORBIDDEN & set(cp for cp in cmap if cp in FORBIDDEN):
+            # Source-font presence is fine; these codepoints are excluded by RANGES.
+            pass
         font.save(instance)
+
         for size in SIZES:
             name = f"noto_ar_{size}{suffix}"
             output = ROOT / "src" / "fonts" / f"{name}.c"
@@ -53,4 +74,13 @@ with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
                 "--range", RANGES,
                 "--output", str(output),
             ], check=True)
-            print(f"Generated {output.relative_to(ROOT)}")
+
+            generated = output.read_text(encoding="utf-8")
+            fallback = FALLBACKS[name]
+            if ".fallback = NULL" not in generated:
+                raise SystemExit(f"{name}: generated LVGL font has no expected fallback field")
+            generated = generated.replace(
+                ".fallback = NULL", f".fallback = &{fallback}", 1
+            )
+            output.write_text(generated, encoding="utf-8")
+            print(f"Generated {output.relative_to(ROOT)} with fallback {fallback}")
