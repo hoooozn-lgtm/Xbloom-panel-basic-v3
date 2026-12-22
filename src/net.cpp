@@ -45,7 +45,6 @@ struct Lock {
 // access, and a safe partition/rollback layout before enabling a network endpoint.
 void start_services() {
   if (!g_mdns && MDNS.begin(HOST)) {
-    MDNS.addService("http", "tcp", 80);
     g_mdns = true;
   }
   if (!g_ntp) {
@@ -139,8 +138,11 @@ void net_task(void *) {
         Lock l;
         g_ssid[0] = g_pass[0] = g_ip[0] = 0;
       }
-      prefs.remove("ssid");
-      prefs.remove("pass");
+      {
+        Lock l;
+        prefs.remove("ssid");
+        prefs.remove("pass");
+      }
       g_state = net::Wifi::Off;
     }
     if (g_join_req) {
@@ -208,8 +210,12 @@ void join(const char *s, const char *p) {
     strlcpy(g_ssid, s, sizeof g_ssid);
     strlcpy(g_pass, p ? p : "", sizeof g_pass);
   }
-  prefs.putString("ssid", s);
-  prefs.putString("pass", p ? p : "");
+  {
+    Lock l;
+    if (prefs.putString("ssid", s) == 0 || prefs.putString("pass", p ? p : "") == 0) {
+      Serial.println("[wifi] warning: failed to persist network credentials");
+    }
+  }
   g_state = Wifi::Connecting;
   g_join_req = true;
 }
@@ -247,12 +253,12 @@ int update_progress() { return 0; }
 const char *update_error() { return "OTA is disabled on the 4 MB single-slot build"; }
 
 bool pref_clock() { return g_pref_clock; }
-void set_pref_clock(bool on) { g_pref_clock = on; prefs.putBool("clock", on); }
+void set_pref_clock(bool on) { Lock l; g_pref_clock = on; if (!prefs.putBool("clock", on)) Serial.println("[wifi] failed to save clock preference"); }
 bool pref_night_off() { return g_pref_night; }
-void set_pref_night_off(bool on) { g_pref_night = on; prefs.putBool("night", on); }
+void set_pref_night_off(bool on) { Lock l; g_pref_night = on; if (!prefs.putBool("night", on)) Serial.println("[wifi] failed to save night preference"); }
 int pref_sleep_min() { return g_pref_sleep; }
-void set_pref_sleep_min(int m) { g_pref_sleep = m; prefs.putInt("sleep", m); }
+void set_pref_sleep_min(int m) { Lock l; g_pref_sleep = m; if (!prefs.putInt("sleep", m)) Serial.println("[wifi] failed to save sleep preference"); }
 int pref_clock_color() { return g_pref_ccolor; }
-void set_pref_clock_color(int c) { g_pref_ccolor = c; prefs.putInt("ccolor", c); }
+void set_pref_clock_color(int c) { Lock l; g_pref_ccolor = c; if (!prefs.putInt("ccolor", c)) Serial.println("[wifi] failed to save clock colour preference"); }
 
 }  // namespace net
