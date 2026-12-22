@@ -67,7 +67,7 @@ const char *tr(const char *s) {
     {"Bluetooth command queue is busy", "قائمة أوامر Bluetooth مشغولة"},
     {"Another recipe is on the machine", "توجد وصفة أخرى على الماكينة"},
     {"Espresso", "إسبريسو"}, {"Moka Pot", "موكا"}, {"AeroPress", "إيروبرس"},
-    {"Pourover\\nCoffee Maker", "قهوة مقطرة\\nآلة تحضير"}, {"French Press", "فرنش برس"},
+    {"Pourover\nCoffee Maker", "قهوة مقطرة\nآلة تحضير"}, {"French Press", "فرنش برس"},
     {"Cold Brew", "قهوة باردة"}, {"Grind size", "درجة الطحن"}, {"Level", "المستوى"},
     {"Grinder Speed", "سرعة المطحنة"}, {"Volume", "الحجم"}, {"Temperature", "درجة الحرارة"},
     {"Flow rate", "معدل التدفق"}, {"Centered", "مركزي"}, {"Circular", "دائري"}, {"Spiral", "حلزوني"},
@@ -91,7 +91,7 @@ const char *tr(const char *s) {
     {"Scanning...", "جارٍ الفحص..."},
     {"Sign in with your xBloom app email and password to bring your recipes to the panel. ", "سجّل الدخول ببريدك وكلمة مرور تطبيق xBloom لنقل وصفاتك إلى الشاشة."},
     {"The panel saves your password so it can sign in again by itself.", "تحفظ الشاشة كلمة المرور لتسجيل الدخول تلقائياً لاحقاً."},
-    {"The recipe is loaded on the machine.\\nPut your cup on the scale, then start.", "تم تحميل الوصفة على الماكينة.\\nضع كوبك على الميزان ثم ابدأ."},
+    {"The recipe is loaded on the machine.\nPut your cup on the scale, then start.", "تم تحميل الوصفة على الماكينة.\nضع كوبك على الميزان ثم ابدأ."},
     {"POURS", "الدفعات"}, {"START", "ابدأ"},
     {"Wrong email or password", "البريد الإلكتروني أو كلمة المرور غير صحيحة"},
     {"Cloud service unavailable or busy", "خدمة الحساب غير متاحة أو مشغولة"},
@@ -1876,7 +1876,7 @@ void begin_merge_account(std::vector<PanelRecipe> &account) {
   library_merge.account = std::move(account);
   library_merge.old = lib;
   library_merge.active = true;
-  Serial.printf("[lib] merge queued: %u account, %u local recipes\\n",
+  Serial.printf("[lib] merge queued: %u account, %u local recipes\n",
                 (unsigned)library_merge.account.size(), (unsigned)library_merge.old.size());
 }
 
@@ -1895,7 +1895,7 @@ void step_library_merge() {
       library_merge.old.clear();
       library_merge.out.clear();
       library_merge.active = false;
-      Serial.printf("[lib] sync follow-up pushes queued\\n");
+      Serial.printf("[lib] sync follow-up pushes queued\n");
     }
     return;
   }
@@ -1949,7 +1949,7 @@ void step_library_merge() {
   save_lib();
   rebuild_lists();
   detail_follow_library();
-  Serial.printf("[lib] merge committed: %u recipes\\n", (unsigned)lib.size());
+  Serial.printf("[lib] merge committed: %u recipes\n", (unsigned)lib.size());
   // Dirty local edits are re-queued in small batches on following UI ticks.
 }
 
@@ -2405,12 +2405,11 @@ void refresh_account() {
         snprintf(when, sizeof when, "at %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
     }
     if (ui_language == 1)
-      snprintf(buf, sizeof buf, "%d أنشأتها  |  %d مشتركة\\nآخر مزامنة %s%s", mine, shared, when,
+      snprintf(buf, sizeof buf, "%d أنشأتها  |  %d مشتركة\nآخر مزامنة %s%s", mine, shared, when,
                cloud::busy() ? "  (جارٍ المزامنة...)" : "");
     else
-      snprintf(buf, sizeof buf, "%d created  |  %d shared\\nLast synced %s%s", mine, shared, when,
+      snprintf(buf, sizeof buf, "%d created  |  %d shared\nLast synced %s%s", mine, shared, when,
                cloud::busy() ? "  (syncing...)" : "");
-             cloud::busy() ? "  (syncing...)" : "");
     set_text(ac_sub, buf);
     set_text(ac_primary_lbl, cloud::busy() ? "Syncing..." : "Sync now");
   } else {
@@ -2418,7 +2417,6 @@ void refresh_account() {
     set_text(ac_sub, ui_language == 1
                           ? "سجّل الدخول ببريدك وكلمة مرور تطبيق xBloom لنقل وصفاتك إلى الشاشة. تتم مزامنة التعديلات في الاتجاهين."
                           : "Sign in with your xBloom app email and password to bring your recipes to the panel. Edits sync both ways.");
-                              "Edits sync both ways.");
     set_text(ac_primary_lbl, "Sign in");
   }
   set_text(ac_msg, tr(cloud::message()));
