@@ -16,14 +16,14 @@
 #if !defined(CONFIG_SPIRAM_USE_MALLOC) || !CONFIG_SPIRAM_USE_MALLOC
 #error "PSRAM-backed malloc is required to protect internal DMA memory"
 #endif
-#if !defined(CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP) || !CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP
-#error "Wi-Fi/lwIP buffers must prefer PSRAM to preserve internal DMA memory"
+#if defined(CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP) && CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP
+#error "Keep Wi-Fi/lwIP buffers out of PSRAM to reduce RGB DMA bandwidth contention"
 #endif
 #if !defined(CONFIG_LCD_RGB_ISR_IRAM_SAFE) || !CONFIG_LCD_RGB_ISR_IRAM_SAFE
 #error "RGB LCD ISR must be IRAM-safe for reliable DMA operation"
 #endif
-#if !defined(CONFIG_LCD_RGB_RESTART_IN_VSYNC) || !CONFIG_LCD_RGB_RESTART_IN_VSYNC
-#error "RGB DMA must resynchronize at VSYNC"
+#if defined(CONFIG_LCD_RGB_RESTART_IN_VSYNC) && CONFIG_LCD_RGB_RESTART_IN_VSYNC
+#error "Do not force a GDMA restart every VSYNC unless hardware diagnostics prove it is required"
 #endif
 #include <Arduino.h>
 #include <algorithm>
@@ -237,9 +237,9 @@ static void bring_up_display() {
   cfg.num_fbs = 2;
   // 10 lines (as in Espressif's RGB example): the two bounce buffers live in the small
   // internal RAM, which Wi-Fi + TLS also need to reach xBloom.
-  // 20 scan lines per DMA bounce buffer (64 KB total for RGB565) improves
-  // tolerance to PSRAM contention during Wi-Fi/BLE activity.
-  cfg.bounce_buffer_size_px = LCD_H_RES * 20;
+  // 10 scan lines per DMA bounce buffer (32 KB total for RGB565), matching
+  // Espressif's baseline SRAM budget while keeping Wi-Fi buffers off PSRAM.
+  cfg.bounce_buffer_size_px = LCD_H_RES * 10;
   cfg.psram_trans_align = 64;  // 64-byte alignment required for PSRAM RGB framebuffers
   cfg.hsync_gpio_num = GPIO_NUM_39;
   cfg.vsync_gpio_num = GPIO_NUM_41;
