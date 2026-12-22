@@ -1577,10 +1577,6 @@ void refresh_detail() {
       case Flow::Starting: label = ui_language == 1 ? "جارٍ البدء" : "STARTING"; icon = LV_SYMBOL_REFRESH; break;
       case Flow::Brewing: label = ui_language == 1 ? "إيقاف مؤقت" : "PAUSE"; icon = LV_SYMBOL_PAUSE; break;
       case Flow::Paused: label = ui_language == 1 ? "استئناف" : "RESUME"; icon = LV_SYMBOL_PLAY; break;
-      case Flow::Loaded: label = "READY"; break;
-      case Flow::Starting: label = "STARTING"; icon = LV_SYMBOL_REFRESH; break;
-      case Flow::Brewing: label = "PAUSE"; icon = LV_SYMBOL_PAUSE; break;
-      case Flow::Paused: label = "RESUME"; icon = LV_SYMBOL_PLAY; break;
       default: break;
     }
   } else if (other_busy) {
@@ -2463,7 +2459,6 @@ void build_account() {
     confirm(ui_language == 1 ? "تسجيل الخروج؟" : "Sign out?",
             ui_language == 1 ? "ستُحذف وصفات حسابك من الشاشة، وستبقى الوصفات التي أنشأتها عليها." :
                                "Your account's recipes will be removed from the panel. Recipes made on the panel stay.",
-            "Sign out", [] { cloud::sign_out(); });
             "Sign out", [] { cloud::sign_out(); });
   });
   lv_obj_t *note = text(scr_account, "The panel saves your password so it can sign in again by itself.", &inter_16,
