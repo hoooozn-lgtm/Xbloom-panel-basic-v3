@@ -54,13 +54,17 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
 static uint32_t off_after_ms() { const int m = net::pref_sleep_min(); return m <= 0 ? UINT32_MAX : (uint32_t)m * 60000; }
 static uint32_t dim_after_ms() { return net::pref_sleep_min() == 1 ? 30000 : 60000; }
 static const uint8_t BL_ON = 255, BL_DIM = 128, BL_CLOCK = 72, BL_OFF = 0;  // GPIO2 PWM, active-high
+static bool backlight_pwm_ready = false;
 enum class Screen { On, Dim, Clock, Off };
 static Screen screen = Screen::On;
 static bool swallow_touch = false;  // the touch that wakes the screen does nothing else
 
 static void backlight(uint8_t level) {
-  // Basic 5.0 V3.0 drives the backlight directly from active-high GPIO2.
-  ledcWrite(2, level);
+  // Prefer high-frequency PWM to move modulation above the visible flicker range.
+  // If LEDC setup fails, retain a safe binary backlight instead of writing to an
+  // unattached LEDC pin.
+  if (backlight_pwm_ready) ledcWrite(2, level);
+  else digitalWrite(2, level ? HIGH : LOW);
 }
 
 static void set_screen(Screen s) {
@@ -140,8 +144,13 @@ static void bring_up_power_and_touch() {
   delay(50);
   touch_init();
 
-  // Active-high backlight PWM on GPIO2; retain the UI's dim/clock/off states.
-  if (!ledcAttach(2, 5000, 8)) Serial.println("[board] GPIO2 LEDC attach failed");
+  // Active-high backlight PWM on GPIO2. 25 kHz reduces visible/camera flicker
+  // compared with the previous 5 kHz setting while preserving 8-bit dimming.
+  backlight_pwm_ready = ledcAttach(2, 25000, 8);
+  if (!backlight_pwm_ready) {
+    Serial.println("[board] GPIO2 LEDC attach failed; using binary backlight");
+    pinMode(2, OUTPUT);
+  }
   backlight(BL_ON);
 }
 
