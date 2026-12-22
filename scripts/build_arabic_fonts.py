@@ -64,7 +64,9 @@ def main():
                 "--force-fast-kern-format",
                 "-o", str(output),
             ]
-            for glyph_range in RANGES:\n                command.extend(["-r", glyph_range])\n            subprocess.run(command, cwd=ROOT, check=True)
+            for glyph_range in RANGES:
+                command.extend(["-r", glyph_range])
+            subprocess.run(command, cwd=ROOT, check=True)
             if not output.is_file() or output.stat().st_size < 1024:
                 raise SystemExit(f"Font conversion produced an invalid file: {output}")
             print(f"Generated {output.name}: {output.stat().st_size} bytes")
