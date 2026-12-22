@@ -451,6 +451,11 @@ void heart_color(lv_obj_t *h, uint32_t col) {
 double ratio_of(const xb::Recipe &r) { return round(r.total_water() / r.dose_g * 10) / 10; }
 
 void recipe_line(const xb::Recipe &r, char *buf, size_t n) {
+  if (ui_language == 1)
+    snprintf(buf, n, "1:%g-%.0f مل   |   %g جم   |   %d دفعات", ratio_of(r), r.total_water(), r.dose_g, r.n_pours);
+  else
+    snprintf(buf, n, "1:%g-%.0fml   |   %gg   |   %d Pours", ratio_of(r), r.total_water(), r.dose_g, r.n_pours);
+}
   snprintf(buf, n, "1:%g-%.0fml   |   %gg   |   %d Pours", ratio_of(r), r.total_water(), r.dose_g, r.n_pours);
 }
 
@@ -2392,17 +2397,24 @@ void refresh_account() {
       int h = t.tm_hour % 12;
       snprintf(when, sizeof when, "at %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
     }
-    snprintf(buf, sizeof buf, "%d created  |  %d shared\nLast synced %s%s", mine, shared, when,
+    if (ui_language == 1)
+      snprintf(buf, sizeof buf, "%d أنشأتها  |  %d مشتركة\\nآخر مزامنة %s%s", mine, shared, when,
+               cloud::busy() ? "  (جارٍ المزامنة...)" : "");
+    else
+      snprintf(buf, sizeof buf, "%d created  |  %d shared\\nLast synced %s%s", mine, shared, when,
+               cloud::busy() ? "  (syncing...)" : "");
              cloud::busy() ? "  (syncing...)" : "");
     set_text(ac_sub, buf);
     set_text(ac_primary_lbl, cloud::busy() ? "Syncing..." : "Sync now");
   } else {
     set_text(ac_title, s == cloud::Acct::SigningIn ? "Signing in..." : "Not signed in");
-    set_text(ac_sub, "Sign in with your xBloom app email and password to bring your recipes to the panel. "
+    set_text(ac_sub, ui_language == 1
+                          ? "سجّل الدخول ببريدك وكلمة مرور تطبيق xBloom لنقل وصفاتك إلى الشاشة. تتم مزامنة التعديلات في الاتجاهين."
+                          : "Sign in with your xBloom app email and password to bring your recipes to the panel. Edits sync both ways.");
                               "Edits sync both ways.");
     set_text(ac_primary_lbl, "Sign in");
   }
-  set_text(ac_msg, cloud::message());
+  set_text(ac_msg, tr(cloud::message()));
   show(ac_signout, s == cloud::Acct::SignedIn);
 }
 
@@ -2499,7 +2511,7 @@ void handle_cloud(const cloud::Event &e) {
         rebuild_lists();
         detail_follow_library();
       }
-      if (cloud::state() == cloud::Acct::BadLogin && e.msg[0]) show_toast(e.msg);
+      if (cloud::state() == cloud::Acct::BadLogin && e.msg[0]) show_toast(tr(e.msg));
       break;
   }
 }
@@ -2542,6 +2554,8 @@ void set_link(LinkState s, const char *name) {
 uint32_t water_seen_ms = 0;   // last time the poured volume went up
 float last_water = 0;
 const char *pattern_name(uint8_t p) {
+  if (ui_language == 1)
+    return p == xb::PAT_CENTERED ? "مركزي" : p == xb::PAT_CIRCULAR ? "دائري" : "حلزوني";
   return p == xb::PAT_CENTERED ? "Centered" : p == xb::PAT_CIRCULAR ? "Circular" : "Spiral";
 }
 void update_brew_scene() {
@@ -2559,13 +2573,17 @@ void update_brew_scene() {
   char title[32], sub[48];
   const int i = pour_idx >= 0 && pour_idx < p->r.n_pours ? pour_idx : -1;
   if (i < 0) {
-    strcpy(title, "Starting");
-    snprintf(sub, sizeof sub, "%d pours  |  %.0f ml", p->r.n_pours, p->r.total_water());
+    strcpy(title, ui_language == 1 ? "جارٍ البدء" : "Starting");
+    if (ui_language == 1) snprintf(sub, sizeof sub, "%d دفعات  |  %.0f مل", p->r.n_pours, p->r.total_water());
+    else snprintf(sub, sizeof sub, "%d pours  |  %.0f ml", p->r.n_pours, p->r.total_water());
   } else {
     char nm[24];
     strlcpy(title, library::pour_name(*p, i, nm), sizeof title);
     const xb::Pour &po = p->r.pours[i];
-    snprintf(sub, sizeof sub, "%.0f\xC2\xB0" "C  |  %s  |  %d of %d", po.temp_c, pattern_name(po.pattern), i + 1, p->r.n_pours);
+    if (ui_language == 1)
+      snprintf(sub, sizeof sub, "%.0f°م  |  %s  |  %d من %d", po.temp_c, pattern_name(po.pattern), i + 1, p->r.n_pours);
+    else
+      snprintf(sub, sizeof sub, "%.0f°C  |  %s  |  %d of %d", po.temp_c, pattern_name(po.pattern), i + 1, p->r.n_pours);
   }
   v.pour_title = title;
   v.pour_sub = sub;
