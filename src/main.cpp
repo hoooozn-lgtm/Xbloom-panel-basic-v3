@@ -92,11 +92,17 @@ static uint8_t brightness_level(uint8_t relative_percent) {
   return (uint8_t)std::max(0, std::min(255, level));
 }
 
+static uint8_t last_backlight_level = 255;
 static void apply_screen_backlight() {
   const uint8_t level = screen == Screen::On ? brightness_level(100)
                       : screen == Screen::Dim ? brightness_level(50)
                       : screen == Screen::Clock ? brightness_level(28) : BL_OFF;
+  if (level == last_backlight_level) return;
+  last_backlight_level = level;
   backlight(level);
+  Serial.printf("[backlight] mode=%s duty=%u user=%d%% screen=%u\\n",
+                backlight_pwm_ready ? "PWM" : "binary", level,
+                net::pref_brightness(), (unsigned)screen);
 }
 
 static void set_screen(Screen s) {
