@@ -18,6 +18,7 @@
 // Enable LVGL's native bidirectional and Arabic/Persian contextual shaping.
 #define LV_USE_BIDI 1
 #define LV_USE_ARABIC_PERSIAN_CHARS 1
+#define LV_FONT_FMT_TXT_LARGE 1
 #define LV_FONT_DEFAULT &lv_font_montserrat_16
 
 #define LV_USE_PERF_MONITOR 0
