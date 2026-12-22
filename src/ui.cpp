@@ -239,7 +239,7 @@ lv_obj_t *group(lv_obj_t *parent, int x, int y, int w, int h) {
 lv_obj_t *text(lv_obj_t *parent, const char *t, const lv_font_t *f, lv_color_t c) {
   lv_obj_t *l = lv_label_create(parent);
   set_text(l, t);
-  lv_obj_set_style_text_font(l, f, 0);
+  lv_obj_set_style_text_font(l, ui_language ? &lv_font_dejavu_16_persian_hebrew : f, 0);
   set_text_color(l, c, 0);
   lv_obj_set_style_base_dir(l, ui_language == 1 ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(l, ui_language == 1 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
