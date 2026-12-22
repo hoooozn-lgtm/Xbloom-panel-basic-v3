@@ -135,23 +135,18 @@ static void update_screen_power() {
 
 static uint32_t tick_ms() { return millis(); }
 
-static void bring_up_power_and_touch() {
+static void bring_up_bus_and_backlight_off() {
   // One I2C initialization only. Elecrow's V3.0 touch driver performs the
   // exact PCA9557 reset sequence, probes both GT911 addresses, and reads
   // fresh point frames without rewriting the controller configuration.
   Wire.begin(19, 20);
   Wire.setClock(400000);
   delay(50);
-  touch_init();
-
-  // Active-high backlight PWM on GPIO2. 25 kHz reduces visible/camera flicker
-  // compared with the previous 5 kHz setting while preserving 8-bit dimming.
-  backlight_pwm_ready = ledcAttach(2, 25000, 8);
-  if (!backlight_pwm_ready) {
-    Serial.println("[board] GPIO2 LEDC attach failed; using binary backlight");
-    pinMode(2, OUTPUT);
-  }
-  backlight(BL_ON);
+  // V3.0 sequencing: reset the touch controller through PCA9557 before LCD
+  // power-up, but keep the backlight disabled until the first complete UI frame.
+  touch_prepare();
+  pinMode(2, OUTPUT);
+  digitalWrite(2, LOW);
 }
 
 static void bring_up_display() {
@@ -202,6 +197,11 @@ static void bring_up_display() {
   lv_init();
   lv_tick_set_cb(tick_ms);
 
+  // Elecrow's V3.0 factory sequence initializes the LCD, then LVGL, then GT911.
+  // The PCA9557 reset was already performed before LCD initialization.
+  delay(100);
+  touch_init();
+
   const size_t fb_size = LCD_H_RES * LCD_V_RES * sizeof(uint16_t);
   void *fb1 = nullptr, *fb2 = nullptr;
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_get_frame_buffer(rgb_panel, 2, &fb1, &fb2));
@@ -230,11 +230,21 @@ void setup() {
   mbedtls_platform_set_calloc_free(tls_calloc, tls_free);  // before anything opens a TLS connection
   Serial.begin(115200);
   Serial.printf("\nxBloom Panel %s starting\n", FW_VERSION);
-  bring_up_power_and_touch();
+  bring_up_bus_and_backlight_off();
   bring_up_display();
   net::begin();  // before the UI: it loads the saved settings the Settings tab shows
   cloud::begin();
   ui::begin();
+
+  // GPIO2 drives the MT9201 backlight driver's EN/PWM input. Its datasheet
+  // specifies unfiltered PWM from 20 kHz to 1 MHz; 25 kHz is within range.
+  // Enable only after the first UI frame is ready to avoid startup flashes.
+  backlight_pwm_ready = ledcAttach(2, 25000, 8);
+  if (!backlight_pwm_ready) {
+    Serial.println("[board] GPIO2 LEDC attach failed; using binary backlight");
+  }
+  backlight(BL_ON);
+
   ble_link::begin();
   Serial.printf("[mem] internal free %u, largest block %u, PSRAM free %u\n",
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
