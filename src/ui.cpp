@@ -347,7 +347,6 @@ void on_click(lv_obj_t *o, lv_event_cb_t cb, void *user = nullptr) {
 void pressable(lv_obj_t *o) {
   lv_obj_set_style_opa(o, LV_OPA_70, LV_STATE_PRESSED);
 }
-
 void show(lv_obj_t *o, bool on) {
   if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) == !on) return;
   if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
@@ -505,7 +504,8 @@ lv_obj_t *recipe_tile(lv_obj_t *parent, int x, int y, int w, int h, const PanelR
   char n[4];
   snprintf(n, sizeof n, "%d", p.r.n_pours);
   lv_obj_t *num = text(t, n, &inter_64b, lv_color_darken(hex(bg), 36));
-  baseline_align(num, LV_ALIGN_BOTTOM_RIGHT, -6, h < 90 ? -4 : 2);  // small tiles: number bleeds off the edge like the app  lv_obj_t *top = text(t, show_name ? p.r.name : recipes::cup_name(p.r.cup_type),
+  baseline_align(num, LV_ALIGN_BOTTOM_RIGHT, -6, h < 90 ? -4 : 2);  // small tiles: number bleeds off the edge like the app
+  lv_obj_t *top = text(t, show_name ? p.r.name : recipes::cup_name(p.r.cup_type),
                        show_name ? &inter_20b : &inter_16, ink);
   lv_label_set_long_mode(top, LV_LABEL_LONG_DOT);
   lv_obj_set_width(top, w - 24);
@@ -697,8 +697,7 @@ void build_favorites() {
   list_build_pos = 0;
   list_build_x = 0;
   list_build_any = false;
-  favorites_dirty = true;
-}
+  favorites_dirty = true;}
 
 void build_home_page(lv_obj_t *page) {
   // machine name + connection
@@ -1047,8 +1046,7 @@ void build_network_list() {
 void refresh_wifi_status() {
   const char *title = "Not connected", *sub = "Choose your network from the list.";
   char buf[96];
-  switch (net::state()) {
-    case net::Wifi::Connected:
+  switch (net::state()) {    case net::Wifi::Connected:
       title = net::ssid();
       if (ui_language == 1) snprintf(buf, sizeof buf, "متصل\n%s", net::ip());
       else snprintf(buf, sizeof buf, "Connected\n%s", net::ip());
@@ -1397,8 +1395,7 @@ void build_modal() {
     close_modal();
     post(BleCmdType::Execute);  // the only path that starts a recipe brew
     flow = Flow::Starting;
-    refresh_detail();
-  });
+    refresh_detail();  });
   show(modal, false);
 }
 
@@ -1747,8 +1744,7 @@ void build_brewer() {
   br_weight = readout(scr_brewer, "0.0g", M);
   br_timer = readout(scr_brewer, "00'00''", M + MOD_LEFT_W, true);
   const int gap = 14, ch = (MOD_BOTTOM - MOD_TOP - 2 * gap) / 3;
-  value_card(scr_brewer, M, MOD_TOP, MOD_LEFT_W, ch, "Volume", "ml", BREWER_FG, BREWER_FILL, &inter_64b, 30, 500,
-             5, b_volume, "%.0f", [](double v, bool) { b_volume = (int)v; });
+  value_card(scr_brewer, M, MOD_TOP, MOD_LEFT_W, ch, "Volume", "ml", BREWER_FG, BREWER_FILL, &inter_64b, 30, 500,             5, b_volume, "%.0f", [](double v, bool) { b_volume = (int)v; });
   value_card(scr_brewer, M, MOD_TOP + ch + gap, MOD_LEFT_W, ch, "Temperature", "°C", BREWER_FG, BREWER_FILL,
              &inter_64b, 39, 96, 1, b_temp, "%.0f", [](double v, bool rel) {
                b_temp = (int)v;
@@ -2097,7 +2093,6 @@ void toggle_favorite(uint32_t uid) {
   favorites_dirty = true;
   refresh_visible_library_lists();
 }
-
 // ============================================================================
 // CONFIRM DIALOG
 // ============================================================================
@@ -2447,8 +2442,7 @@ void refresh_account() {
       if (ui_language == 1)
         snprintf(when, sizeof when, "%d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "صباحاً" : "مساءً");
       else
-        snprintf(when, sizeof when, "at %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
-    }
+        snprintf(when, sizeof when, "at %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");    }
     if (ui_language == 1)
       snprintf(buf, sizeof buf, "%d أنشأتها  |  %d مشتركة\nآخر مزامنة %s%s", mine, shared, when,
                cloud::busy() ? "  (جارٍ المزامنة...)" : "");
@@ -2798,81 +2792,3 @@ void tick() {
     fmt_time(buf, sizeof buf, sw_elapsed + (sw_running ? millis() - sw_start : 0));
     set_text(sc_timer, buf);
     if (lv_screen_active() == scr_detail && active == cur) refresh_detail();
-    update_brew_scene();
-    refresh_net();
-    const cloud::Acct as = cloud::state();
-    set_text(st_acc_val, as == cloud::Acct::SignedIn    ? cloud::email()
-                                  : as == cloud::Acct::SigningIn ? "Signing in..."
-                                                                 : "Not signed in");
-    if (lv_screen_active() == scr_account) refresh_account();
-    // a manual pour stops by itself at its volume; reset the button after it should have finished
-    if (pouring && millis() - pour_start_ms > (uint32_t)((b_volume / b_flow + 8) * 1000)) {
-      pouring = false;
-      set_text(br_play_icon, LV_SYMBOL_PLAY);
-    }
-  }
-}
-
-// Idle power management is handled by main.cpp. Do not change application
-// navigation merely because the user pauses; keep the current page open.
-
-bool busy() {
-  return flow != Flow::Idle || grinding || pouring || sw_running || net::update_state() == net::Upd::Receiving;
-}
-
-void show_clock(bool on) {
-  if (on) {
-    refresh_clock();
-    lv_obj_move_foreground(clock_layer);
-  }
-  show(clock_layer, on);
-}
-
-bool take_wake() {
-  const bool w = wake_req;
-  wake_req = false;
-  return w;
-}
-
-#ifdef UI_SIM
-// Desktop preview only: jump straight to a screen.
-void sim_show(int which, int recipe) {
-  switch (which) {
-    case 0: lv_screen_load(scr_home); set_tab(0); break;
-    case 1: lv_screen_load(scr_home); set_tab(1); break;
-    case 2: open_recipe(lib[recipe].uid, Anim::None); break;
-    case 3: open_recipe(lib[recipe].uid, Anim::None); active = lib[recipe].uid; flow = Flow::Brewing; water_ml = 95; weight_g = 88.4f;
-            brew_start_ms = millis() - 74000; refresh_detail(); break;
-    case 4: lv_screen_load(scr_grinder); break;
-    case 5: lv_screen_load(scr_brewer); break;
-    case 6: lv_screen_load(scr_scale); break;
-    case 7: show(modal, true); break;
-    case 8: show(modal, false); break;
-    case 9: lv_screen_load(scr_home); set_tab(2); break;
-    case 10: open_wifi(); break;
-    case 11: open_password("Home Wi-Fi"); break;
-    case 12: open_update(); break;
-    case 13: show_clock(true); break;
-    case 14: show_clock(false); break;
-    case 15: open_editor(lib[recipe].uid); break;
-    case 16: lv_screen_load(scr_home); set_tab(2); open_account(); break;
-    case 17: lv_screen_load(scr_home); set_tab(1); set_seg(1); break;
-    case 18: lv_screen_load(scr_home); set_tab(1); set_seg(0); break;
-    case 19: confirm("Delete recipe?", "It will also be deleted from your xBloom account.", "Delete", nullptr); break;
-    case 20: show(cf_layer, false); break;
-    case 21: {  // brew start animation over the brewing screen
-      open_recipe(lib[recipe].uid, Anim::None); active = lib[recipe].uid; flow = Flow::Brewing;
-      water_ml = 0; weight_g = 0; brew_start_ms = millis(); intro_for = 0; refresh_detail(); brew_started(); break;
-    }
-    case 26: brew_ended(); break;
-    case 27: lv_screen_load(scr_home); set_tab(2); lv_dropdown_open(st_sleep_dd); break;
-    case 22: dotfx::finish_play(lib[recipe].r.name, 141.3f, 220, 181000); break;
-    case 23: clock_color = dotfx::WHITE; show_clock(true); break;
-    case 24: clock_color = dotfx::BLUE; show_clock(true); break;
-    case 25: open_recipe(lib[recipe].uid, Anim::None); active = lib[recipe].uid; flow = Flow::Brewing;
-             water_ml = 220000 / 1000.0f; weight_g = 141.3f; brew_start_ms = millis() - 181000; refresh_detail(); break;
-  }
-}
-#endif
-
-}  // namespace ui
