@@ -272,7 +272,7 @@ void set_pref_brightness(int percent) {
   const int value = std::max(25, std::min(100, percent));
   Lock l;
   g_pref_brightness = value;
-  if (!prefs.putInt("brightness", value)) Serial.println("[wifi] failed to save backlight brightness");
+  if (!prefs.putInt("brightness", value)) Serial.println("[settings] failed to save backlight brightness");
 }
 
 }  // namespace net
