@@ -21,14 +21,14 @@
 #include "ui_theme.h"
 #include "dotfx.h"
 
-LV_FONT_DECLARE(noto_ar_16);
-LV_FONT_DECLARE(noto_ar_20);
-LV_FONT_DECLARE(noto_ar_26);
-LV_FONT_DECLARE(noto_ar_34);
-LV_FONT_DECLARE(noto_ar_16b);
-LV_FONT_DECLARE(noto_ar_20b);
-LV_FONT_DECLARE(noto_ar_26b);
-LV_FONT_DECLARE(noto_ar_34b);
+LV_FONT_DECLARE(cairo_ar_16);
+LV_FONT_DECLARE(cairo_ar_20);
+LV_FONT_DECLARE(cairo_ar_26);
+LV_FONT_DECLARE(cairo_ar_34);
+LV_FONT_DECLARE(cairo_ar_16b);
+LV_FONT_DECLARE(cairo_ar_20b);
+LV_FONT_DECLARE(cairo_ar_26b);
+LV_FONT_DECLARE(cairo_ar_34b);
 
 using th::hex;
 using namespace th;
@@ -228,14 +228,14 @@ bool has_arabic(const char *s) {
 }
 
 const lv_font_t *latin_font_for(const lv_font_t *font) {
-  if (font == &noto_ar_16) return &inter_16;
-  if (font == &noto_ar_20) return &inter_20;
-  if (font == &noto_ar_26) return &inter_26b;
-  if (font == &noto_ar_34) return &inter_34b;
-  if (font == &noto_ar_16b) return &inter_16;
-  if (font == &noto_ar_20b) return &inter_20b;
-  if (font == &noto_ar_26b) return &inter_26b;
-  if (font == &noto_ar_34b) return &inter_34b;
+  if (font == &cairo_ar_16) return &inter_16;
+  if (font == &cairo_ar_20) return &inter_20;
+  if (font == &cairo_ar_26) return &inter_26b;
+  if (font == &cairo_ar_34) return &inter_34b;
+  if (font == &cairo_ar_16b) return &inter_16;
+  if (font == &cairo_ar_20b) return &inter_20b;
+  if (font == &cairo_ar_26b) return &inter_26b;
+  if (font == &cairo_ar_34b) return &inter_34b;
   return font ? font : &inter_16;
 }
 
@@ -243,12 +243,12 @@ const lv_font_t *arabic_font_for(const lv_font_t *font) {
   const bool bold = font == &inter_20b || font == &inter_26b ||
                     font == &inter_34b || font == &inter_64b ||
                     font == &inter_120_bold;
-  if (font == &inter_14 || font == &inter_16) return bold ? &noto_ar_16b : &noto_ar_16;
-  if (font == &inter_20 || font == &inter_20b) return bold ? &noto_ar_20b : &noto_ar_20;
-  if (font == &inter_26b) return &noto_ar_26b;
+  if (font == &inter_14 || font == &inter_16) return bold ? &cairo_ar_16b : &cairo_ar_16;
+  if (font == &inter_20 || font == &inter_20b) return bold ? &cairo_ar_20b : &cairo_ar_20;
+  if (font == &inter_26b) return &cairo_ar_26b;
   if (font == &inter_34b || font == &inter_44 || font == &inter_64b ||
-      font == &inter_120_bold) return bold ? &noto_ar_34b : &noto_ar_34;
-  return &noto_ar_20;
+      font == &inter_120_bold) return bold ? &cairo_ar_34b : &cairo_ar_34;
+  return &cairo_ar_20;
 }
 
 struct TextSourceCache {
@@ -908,8 +908,8 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   // Arabic dropdown values must use a font that contains Arabic glyphs.
   // Inter is Latin-only; using it here caused the square placeholders seen in
   // the sleep/clock-colour selectors.
-  const lv_font_t *value_font = ui_language == 1 ? &noto_ar_16 : &inter_16;
-  const lv_font_t *list_font = ui_language == 1 ? &noto_ar_20 : &inter_20;
+  const lv_font_t *value_font = ui_language == 1 ? &cairo_ar_16 : &inter_16;
+  const lv_font_t *list_font = ui_language == 1 ? &cairo_ar_20 : &inter_20;
   lv_obj_set_style_text_font(d, value_font, LV_PART_MAIN);
   lv_obj_set_style_pad_hor(d, 12, 0);
   lv_obj_set_style_pad_ver(d, 9, 0);
@@ -1002,10 +1002,10 @@ void build_settings_page(lv_obj_t *page) {
     show_toast(selected == 1 ? "Restart the panel to apply Arabic." : "Restart the panel to apply English.");
   });
   lv_dropdown_set_selected(language_dd, ui_language);
-  lv_obj_set_style_text_font(language_dd, &noto_ar_16, LV_PART_MAIN);
+  lv_obj_set_style_text_font(language_dd, &cairo_ar_16, LV_PART_MAIN);
   lv_obj_t *language_list = lv_dropdown_get_list(language_dd);
-  lv_obj_set_style_text_font(language_list, &noto_ar_20, LV_PART_MAIN);
-  lv_obj_set_style_text_font(language_list, &noto_ar_20, LV_PART_SELECTED);
+  lv_obj_set_style_text_font(language_list, &cairo_ar_20, LV_PART_MAIN);
+  lv_obj_set_style_text_font(language_list, &cairo_ar_20, LV_PART_SELECTED);
   refresh_screen_prefs();
 
   lv_obj_t *c3 = section(page, "ABOUT", M, y0 + 24 + 5 * rh + G, cw, 1, rh);
@@ -1158,7 +1158,7 @@ void set_keyboard_language(bool arabic) {
   lv_keyboard_set_mode(te_keyboard, arabic ? LV_KEYBOARD_MODE_TEXT_ARABIC : LV_KEYBOARD_MODE_TEXT_LOWER);
   lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(pw_ta, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
-  lv_obj_set_style_text_font(pw_ta, arabic ? &noto_ar_20 : &inter_20, 0);
+  lv_obj_set_style_text_font(pw_ta, arabic ? &cairo_ar_20 : &inter_20, 0);
   set_text_color(te_lang_en, hex(arabic ? MUTED : TEXT), 0);
   set_text_color(te_lang_ar, hex(arabic ? TEXT : MUTED), 0);
 }
@@ -1175,7 +1175,7 @@ void build_text_entry() {
   pw_ta = lv_textarea_create(scr_pass);
   lv_textarea_set_one_line(pw_ta, true);
   lv_obj_set_pos(pw_ta, M, 100);
-  lv_obj_set_style_text_font(pw_ta, ui_language ? &noto_ar_20 : &inter_20, 0);
+  lv_obj_set_style_text_font(pw_ta, ui_language ? &cairo_ar_20 : &inter_20, 0);
   lv_obj_set_style_base_dir(pw_ta, ui_language ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(pw_ta, ui_language ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   set_text_color(pw_ta, hex(TEXT), 0);
@@ -1207,7 +1207,7 @@ void build_text_entry() {
   lv_obj_align(te_keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_keyboard_set_textarea(te_keyboard, pw_ta);
   lv_keyboard_set_mode(te_keyboard, ui_language ? LV_KEYBOARD_MODE_TEXT_ARABIC : LV_KEYBOARD_MODE_TEXT_LOWER);
-  lv_obj_set_style_text_font(te_keyboard, &noto_ar_20, LV_PART_ITEMS);
+  lv_obj_set_style_text_font(te_keyboard, &cairo_ar_20, LV_PART_ITEMS);
   lv_obj_set_style_bg_color(te_keyboard, hex(0x1C1C1E), 0);
   lv_obj_set_style_border_width(te_keyboard, 0, 0);
   lv_obj_set_style_pad_all(te_keyboard, 8, 0);
