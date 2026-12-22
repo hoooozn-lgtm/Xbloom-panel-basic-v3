@@ -30,6 +30,86 @@ using namespace th;
 
 namespace {
 
+const char *tr(const char *s) {
+  if (!s || ui_language == 0) return s;
+  struct Pair { const char *en; const char *ar; };
+  static const Pair words[] = {
+    {"Recipes", "الوصفات"}, {"Settings", "الإعدادات"},
+    {"CONNECTION", "الاتصال"}, {"SCREEN", "الشاشة"}, {"ABOUT", "حول"},
+    {"Wi-Fi", "Wi-Fi"}, {"Software update", "تحديث البرنامج"},
+    {"xBloom account", "حساب xBloom"}, {"Sync now", "زامن الآن"},
+    {"Clock when idle", "الساعة عند الخمول"}, {"Sleep after", "إيقاف الشاشة بعد"},
+    {"Clock colour", "لون الساعة"}, {"Brightness", "سطوع الإضاءة"}, {"Off at night (11 PM-6 AM)", "إيقاف ليلاً (11م-6ص)"},
+    {"Machine", "الماكينة"}, {"Not connected", "غير متصل"},
+    {"White", "أبيض"}, {"Blue", "أزرق"}, {"Brown", "بني"}, {"Never", "أبداً"},
+    {"Created", "أنشأتها"}, {"Shared", "مشتركة"}, {"Starter", "أساسية"},
+    {"Grinder", "المطحنة"}, {"Brewer", "التحضير"}, {"Scale", "الميزان"},
+    {"Language", "اللغة"}, {"English", "الإنجليزية"}, {"Arabic", "العربية"},
+    {"No favorites yet", "لا توجد وصفات مفضلة"}, {"Connecting", "جارٍ الاتصال"},
+    {"Favorite Recipes", "الوصفات المفضلة"}, {"Not saved to account", "غير محفوظة في الحساب"},
+    {"Recipes saved from share links appear here.", "الوصفات المحفوظة من روابط المشاركة تظهر هنا."},
+    {"Sign in under Settings to bring in your recipes.", "سجّل الدخول من الإعدادات لجلب وصفاتك."},
+    {"My Recipes", "وصفاتي"}, {"+  New", "+ جديد"}, {"Not signed in", "لم تسجل الدخول"},
+    {"Syncing...", "جارٍ المزامنة..."}, {"Looking for networks...", "جارٍ البحث عن الشبكات..."},
+    {"No networks found", "لم يتم العثور على شبكات"}, {"Secured", "محمية"}, {"Open", "مفتوحة"},
+    {"Choose your network from the list.", "اختر شبكتك من القائمة."},
+    {"Connecting...", "جارٍ الاتصال..."}, {"Wrong password. Tap the network to try again.", "كلمة المرور خاطئة. اضغط الشبكة للمحاولة مجدداً."},
+    {"Network not found. Is it in range?", "لم يتم العثور على الشبكة. هل هي ضمن النطاق؟"},
+    {"Forget network", "نسيان الشبكة"}, {"Scan again", "إعادة البحث"}, {"Show", "إظهار"},
+    {"Hide", "إخفاء"}, {"Join", "اتصال"}, {"Password", "كلمة المرور"},
+    {"Wireless update is disabled on this 4MB Flash build.", "التحديث اللاسلكي غير متاح في نسخة ذاكرة 4MB."},
+    {"Install firmware over USB from a computer.", "ثبّت البرنامج عبر USB باستخدام الكمبيوتر."},
+    {"OTA requires a second app slot, which does not fit this firmware.", "يتطلب OTA مساحة تطبيق ثانية لا تتسع لها هذه النسخة."},
+    {"Wi-Fi settings", "إعدادات Wi-Fi"}, {"Off", "إيقاف"}, {"Wrong Wi-Fi password", "كلمة مرور Wi-Fi خاطئة"},
+    {"Place your cup", "ضع كوبك"}, {"Cancel", "إلغاء"}, {"Brew", "تحضير"},
+    {"Pours", "دفعات الصب"}, {"Bloom", "بلوم"}, {"Dose", "جرعة"}, {"Grind Size", "درجة الطحن"},
+    {"Water", "الماء"}, {"Time", "الوقت"}, {"Not connected to the xBloom", "غير متصل بماكينة xBloom"},
+    {"Bluetooth command queue is busy", "قائمة أوامر Bluetooth مشغولة"},
+    {"Another recipe is on the machine", "توجد وصفة أخرى على الماكينة"},
+    {"Espresso", "إسبريسو"}, {"Moka Pot", "موكا"}, {"AeroPress", "إيروبرس"},
+    {"Pourover\nCoffee Maker", "قهوة مقطرة\nآلة تحضير"}, {"French Press", "فرنش برس"},
+    {"Cold Brew", "قهوة باردة"}, {"Grind size", "درجة الطحن"}, {"Level", "المستوى"},
+    {"Grinder Speed", "سرعة دوران المطحنة"}, {"Volume", "الحجم"}, {"Temperature", "درجة الحرارة"},
+    {"Flow rate", "معدل التدفق"}, {"Centered", "مركزي"}, {"Circular", "دائري"}, {"Spiral", "حلزوني"},
+    {"Delete", "حذف"}, {"Untitled", "بلا عنوان"}, {"Edit recipe", "تعديل الوصفة"},
+    {"Save", "حفظ"}, {"Delete recipe?", "حذف الوصفة؟"},
+    {"It will also be deleted from your xBloom account.", "سيتم حذفها أيضاً من حساب xBloom."},
+    {"It will be removed from the panel.", "ستتم إزالتها من الشاشة."},
+    {"Recipe name", "اسم الوصفة"}, {"Name", "الاسم"}, {"Done", "تم"},
+    {"Wait after", "الانتظار بعد"}, {"Agitate before", "تحريك قبل"}, {"Agitate after", "تحريك بعد"},
+    {"Remove this pour", "إزالة هذه الدفعة"}, {"New recipe", "وصفة جديدة"},
+    {"Signing in...", "جارٍ تسجيل الدخول..."}, {"Sign in", "تسجيل الدخول"}, {"Sign out", "تسجيل الخروج"},
+    {"Email", "البريد الإلكتروني"}, {"Next", "التالي"}, {"Sign out?", "تسجيل الخروج؟"},
+    {"Connected", "متصل"}, {"Searching", "جارٍ البحث"}, {"Starting", "جارٍ البدء"},
+    {"Your coffee", "قهوتك"}, {"Command failed", "فشل تنفيذ الأمر"},
+    {"Enjoy", "استمتع"}, {"Paused", "متوقف مؤقتاً"}, {"Time", "الوقت"},
+    {"PAUSE", "إيقاف مؤقت"}, {"RESUME", "استئناف"},
+    {"Restart the panel to apply Arabic.", "أعد تشغيل الشاشة لتطبيق العربية."},
+    {"Restart the panel to apply English.", "أعد تشغيل الشاشة لتطبيق الإنجليزية."},
+    {"Connect to Wi-Fi first (Settings > Wi-Fi)", "اتصل بـ Wi-Fi أولاً من الإعدادات."},
+    {"Saved on the panel. Sign in to save it to your account too.", "حُفظت على الشاشة. سجّل الدخول لحفظها في حسابك أيضاً."},
+    {"Scanning...", "جارٍ الفحص..."},
+    {"Sign in with your xBloom app email and password to bring your recipes to the panel. ", "سجّل الدخول ببريدك وكلمة مرور تطبيق xBloom لنقل وصفاتك إلى الشاشة."},
+    {"The panel saves your password so it can sign in again by itself.", "تحفظ الشاشة كلمة المرور لتسجيل الدخول تلقائياً لاحقاً."},
+    {"The recipe is loaded on the machine.\nPut your cup on the scale, then start.", "تم تحميل الوصفة على الماكينة.\nضع كوبك على الميزان ثم ابدأ."},
+    {"POURS", "الدفعات"}, {"START", "ابدأ"},
+    {"Wrong email or password", "البريد الإلكتروني أو كلمة المرور غير صحيحة"},
+    {"Cloud service unavailable or busy", "خدمة الحساب غير متاحة أو مشغولة"},
+    {"No Wi-Fi", "لا يوجد اتصال بـ Wi-Fi"},
+    {"General", "عام"},
+    {"Other", "أخرى"},
+    {"Omni", "Omni"},
+    {"xPod", "xPod"},
+    {"Add Bypass", "إضافة ماء التجاوز"},
+    {"Grind size", "درجة الطحن"},
+    {"Coffee to water ratio", "نسبة القهوة إلى الماء"},
+    {"Rotation per minute", "سرعة الدوران"},
+  };
+  for (const auto &p : words) if (strcmp(s, p.en) == 0) return p.ar;
+  return s;
+}
+
+
 // UI language: 0 = English, 1 = Arabic. Stored independently from network settings.
 int ui_language = 0;
 lv_obj_t *language_dd = nullptr;
@@ -107,10 +187,39 @@ lv_timer_t *toast_timer;
 // Only touch LVGL when something really changes: every change makes the panel
 // redraw that area, and redraws compete with the display for PSRAM bandwidth
 // (redrawing the clock and status bar 5x a second caused the line glitches).
+bool has_arabic_text(const char *s) {
+  if (!s) return false;
+  const unsigned char *p = (const unsigned char *)s;
+  while (*p) {
+    uint32_t cp = *p++;
+    if (cp >= 0xC0) {
+      if ((cp & 0xE0) == 0xC0 && *p) cp = ((cp & 0x1F) << 6) | (*p++ & 0x3F);
+      else if ((cp & 0xF0) == 0xE0 && p[0] && p[1]) cp = ((cp & 0x0F) << 12) | ((*p++ & 0x3F) << 6) | (*p++ & 0x3F);
+      else if ((cp & 0xF8) == 0xF0 && p[0] && p[1] && p[2]) { cp = ((cp & 7) << 18) | ((*p++ & 0x3F) << 12) | ((*p++ & 0x3F) << 6) | (*p++ & 0x3F); }
+    }
+    if ((cp >= 0x0600 && cp <= 0x06FF) || (cp >= 0x0750 && cp <= 0x077F) ||
+        (cp >= 0x08A0 && cp <= 0x08FF) || (cp >= 0xFB50 && cp <= 0xFDFF) ||
+        (cp >= 0xFE70 && cp <= 0xFEFF)) return true;
+  }
+  return false;
+}
 void set_text(lv_obj_t *l, const char *t) {
+  const char *translated = tr(t);
   const char *cur = lv_label_get_text(l);
-  if (cur && t && strcmp(cur, t) == 0) return;
-  lv_label_set_text(l, t);
+  if (cur && translated && strcmp(cur, translated) == 0) return;
+  lv_label_set_text(l, translated ? translated : "");
+  if (has_arabic_text(translated)) {
+    const lv_font_t *current_font = lv_obj_get_style_text_font(l, LV_PART_MAIN);
+    const int line_height = current_font ? lv_font_get_line_height(current_font) : 20;
+    const lv_font_t *arabic_font = line_height <= 18 ? &cairo_dejavu_16 :
+                                   line_height <= 22 ? &cairo_dejavu_20 : &cairo_dejavu_26;
+    lv_obj_set_style_text_font(l, arabic_font, LV_PART_MAIN);
+    lv_obj_set_style_base_dir(l, LV_BASE_DIR_RTL, LV_PART_MAIN);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
+  } else {
+    lv_obj_set_style_base_dir(l, LV_BASE_DIR_LTR, LV_PART_MAIN);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
+  }
 }
 void set_text_color(lv_obj_t *o, lv_color_t c, lv_style_selector_t sel) {
   if (sel == 0 && lv_color_eq(lv_obj_get_style_text_color(o, LV_PART_MAIN), c)) return;
