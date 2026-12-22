@@ -2799,7 +2799,7 @@ static void log_arabic_text_diagnostics() {
   const char *sample = "العربية";
   uint32_t first = 0, second = 0, offset = 0;
   _lv_text_encoded_letter_next_2(sample, &first, &second, &offset);
-  Serial.printf("[arabic-test] utf8 first=U+%04lX second=U+%04lX bytes=%u expected=U+0627,U+0644\\n",
+  Serial.printf("[arabic-test] utf8 first=U+%04lX second=U+%04lX bytes=%u expected=U+0627,U+0644\n",
                 (unsigned long)first, (unsigned long)second, (unsigned)strlen(sample));
 
   static const uint16_t presentation_ranges[][2] = {
@@ -2819,7 +2819,7 @@ static void log_arabic_text_diagnostics() {
     ++total;
     if (!font_owns_glyph(&cairo_ar_16, cp)) {
       ++missing;
-      Serial.printf("[arabic-test] Cairo missing U+%04lX\\n", (unsigned long)cp);
+      Serial.printf("[arabic-test] Cairo missing U+%04lX\n", (unsigned long)cp);
     }
   };
   for (uint32_t cp = 0x0621; cp <= 0x0652; ++cp) check(cp);
@@ -2827,7 +2827,7 @@ static void log_arabic_text_diagnostics() {
   for (uint32_t cp : {0x060C, 0x061B, 0x061F}) check(cp);
   for (const auto &range : presentation_ranges)
     for (uint32_t cp = range[0]; cp <= range[1]; ++cp) check(cp);
-  Serial.printf("[arabic-test] Cairo coverage %lu/%lu; missing=%lu\\n",
+  Serial.printf("[arabic-test] Cairo coverage %lu/%lu; missing=%lu\n",
                 (unsigned long)(total - missing), (unsigned long)total, (unsigned long)missing);
 
   const char *samples[] = {"العربية", "الإعدادات", "الوصفات", "تسجيل الدخول"};
@@ -2843,7 +2843,7 @@ static void log_arabic_text_diagnostics() {
       if (font_owns_glyph(&cairo_ar_16, cp)) ++own;
       ++count;
     }
-    Serial.printf("[arabic-test] shaped sample own=%lu/%lu\\n",
+    Serial.printf("[arabic-test] shaped sample own=%lu/%lu\n",
                   (unsigned long)own, (unsigned long)count);
     lv_obj_delete(probe);
   }
