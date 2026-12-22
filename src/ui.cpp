@@ -158,6 +158,20 @@ int seg = 0;
 int active_tab = 0;
 bool favorites_dirty = false;
 bool recipe_list_dirty = false;
+
+// Cloud-library merge and LVGL list construction are time-sliced from ui::tick().
+struct LibraryMerge {
+  std::vector<PanelRecipe> account, old, out;
+  size_t account_pos = 0, old_pos = 0, starter_pos = 0, push_pos = 0;
+  bool active = false;
+};
+LibraryMerge library_merge;
+enum class ListBuild : uint8_t { None, Favorites, Recipes };
+ListBuild list_build = ListBuild::None;
+size_t list_build_pos = 0;
+int list_build_x = 0, list_build_y = 0;
+bool list_build_any = false;
+void step_library_work();
 lv_obj_t *sb_bt, *sb_wifi, *sb_clock;
 
 // detail
@@ -636,20 +650,12 @@ void open_scale(lv_event_t *) {
 const int FAV_W = 160, FAV_H = 100;
 
 void build_favorites() {
-  favorites_dirty = false;
   lv_obj_clean(fav_row);
-  int x = 0;
-  for (size_t i = 0; i < lib.size(); ++i) {
-    if (!lib[i].favorite) continue;
-    lv_obj_t *t = recipe_tile(fav_row, x, 0, FAV_W, FAV_H, lib[i], true);
-    on_click(t, on_recipe_tile);
-    pressable(t);
-    x += FAV_W + G;
-  }
-  if (x == 0) {
-    lv_obj_t *e = text(fav_row, "No favorites yet", &inter_20, hex(0xBDB4AC));
-    lv_obj_align(e, LV_ALIGN_LEFT_MID, 0, 0);
-  }
+  list_build = ListBuild::Favorites;
+  list_build_pos = 0;
+  list_build_x = 0;
+  list_build_any = false;
+  favorites_dirty = true;
 }
 
 void build_home_page(lv_obj_t *page) {
@@ -704,38 +710,12 @@ void build_home_page(lv_obj_t *page) {
 const int ROW_H = 88, TILE = 72;
 
 void build_recipe_list() {
-  recipe_list_dirty = false;
   lv_obj_clean(rec_list);
-  int y = 0;
-  for (size_t i = 0; i < lib.size(); ++i) {
-    if (seg_of(lib[i]) != seg) continue;
-    lv_obj_t *row = group(rec_list, 0, y, W - 2 * M, ROW_H);
-    lv_obj_set_user_data(row, (void *)(uintptr_t)lib[i].uid);
-    on_click(row, on_recipe_tile);
-    pressable(row);
-    recipe_tile(row, 0, (ROW_H - TILE) / 2, TILE, TILE, lib[i], false);
-    lv_obj_t *n = text(row, lib[i].r.name, &inter_20b, hex(TEXT));
-    lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(n, W - 2 * M - TILE - 80);
-    lv_obj_set_pos(n, TILE + 20, 18);
-    char buf[64];
-    recipe_line(lib[i].r, buf, sizeof buf);
-    lv_obj_t *s = text(row, buf, &inter_16, hex(MUTED));
-    lv_obj_set_pos(s, TILE + 20, 48);
-    lv_obj_t *chev = text(row, LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
-    lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -4, 0);
-    if (lib[i].dirty && lib[i].kind != KIND_SEED && cloud::state() == cloud::Acct::SignedIn) {
-      lv_obj_t *d = text(row, "Not saved to account", &inter_14, hex(0xE0A458));
-      lv_obj_align(d, LV_ALIGN_RIGHT_MID, -28, 0);
-    }
-    y += ROW_H + 8;
-  }
-  if (y == 0) {
-    lv_obj_t *e = text(rec_list, seg == 1 ? "Recipes saved from share links appear here." :
-                                 seg == 0 ? "Sign in under Settings to bring in your recipes." : "",
-                       &inter_20, hex(MUTED));
-    lv_obj_set_pos(e, 4, 16);
-  }
+  list_build = ListBuild::Recipes;
+  list_build_pos = 0;
+  list_build_y = 0;
+  list_build_any = false;
+  recipe_list_dirty = true;
 }
 
 void set_seg(int s) {
@@ -1856,8 +1836,8 @@ void load_lib() {
 // sync event while the account screen is active.
 void refresh_visible_library_lists() {
   if (lv_screen_active() != scr_home) return;
-  if (active_tab == 0 && favorites_dirty) build_favorites();
-  else if (active_tab == 1 && recipe_list_dirty) build_recipe_list();
+  if (active_tab == 0 && favorites_dirty && list_build != ListBuild::Favorites) build_favorites();
+  else if (active_tab == 1 && recipe_list_dirty && list_build != ListBuild::Recipes) build_recipe_list();
 }
 
 void rebuild_lists() {
@@ -1885,45 +1865,132 @@ PanelRecipe *find_by_id(std::vector<PanelRecipe> &v, const char *id) {
 
 // The account is the source of truth, except for edits made on the panel that
 // haven't reached it yet (dirty): those win and are sent again.
-void merge_account(std::vector<PanelRecipe> &account) {
-  std::vector<PanelRecipe> out;
-  std::vector<PanelRecipe> old = lib;
-  for (PanelRecipe &c : account) {
-    PanelRecipe *o = find_by_id(old, c.id);
-    if (!o) {  // a seed or a panel-made recipe with the same name becomes this one
-      for (auto &x : old)
+void begin_merge_account(std::vector<PanelRecipe> &account) {
+  library_merge = LibraryMerge{};
+  library_merge.account = std::move(account);
+  library_merge.old = lib;
+  library_merge.active = true;
+  Serial.printf("[lib] merge queued: %u account, %u local recipes\\n",
+                (unsigned)library_merge.account.size(), (unsigned)library_merge.old.size());
+}
+
+void step_library_merge() {
+  if (!library_merge.active) return;
+  constexpr size_t MERGE_BUDGET = 3;
+  size_t budget = MERGE_BUDGET;
+  while (budget && library_merge.account_pos < library_merge.account.size()) {
+    PanelRecipe c = library_merge.account[library_merge.account_pos++];
+    PanelRecipe *o = find_by_id(library_merge.old, c.id);
+    if (!o) {
+      for (auto &x : library_merge.old) {
         if (!x.id[0] && x.kind != KIND_STARTER && strcmp(x.r.name, c.r.name) == 0) {
           strlcpy(x.id, c.id, sizeof x.id);
           o = &x;
           break;
         }
+      }
     }
     if (o && o->dirty && o->kind != KIND_SEED) {
       PanelRecipe keep = *o;
       keep.kind = c.kind;
       strlcpy(keep.id, c.id, sizeof keep.id);
-      out.push_back(keep);
-      continue;
+      library_merge.out.push_back(keep);
+    } else {
+      c.uid = o ? o->uid : 0;
+      c.favorite = o ? o->favorite : false;
+      library_merge.out.push_back(c);
     }
-    c.uid = o ? o->uid : 0;
-    c.favorite = o ? o->favorite : false;
-    out.push_back(c);
+    --budget;
   }
-  for (PanelRecipe &o : old) {
-    if (o.kind == KIND_STARTER) continue;
-    if (o.kind == KIND_SEED) continue;                              // replaced by the account copies
-    if (o.id[0] && !find_by_id(out, o.id)) continue;                // deleted in the app
-    if (!o.id[0] && o.dirty) out.push_back(o);                      // made on the panel, not sent yet
+  while (budget && library_merge.account_pos == library_merge.account.size() &&
+         library_merge.old_pos < library_merge.old.size()) {
+    PanelRecipe &o = library_merge.old[library_merge.old_pos++];
+    if (o.kind != KIND_STARTER && o.kind != KIND_SEED &&
+        !(o.id[0] && find_by_id(library_merge.out, o.id)) && !o.id[0] && o.dirty)
+      library_merge.out.push_back(o);
+    --budget;
   }
-  for (PanelRecipe &o : old)
-    if (o.kind == KIND_STARTER) out.push_back(o);
-  for (PanelRecipe &p : out) assign_uid(p);
-  lib.swap(out);
-  for (const PanelRecipe &p : lib)
-    if (p.dirty && p.kind != KIND_STARTER && p.kind != KIND_SEED) cloud::push(p);
+  while (budget && library_merge.account_pos == library_merge.account.size() &&
+         library_merge.old_pos == library_merge.old.size() &&
+         library_merge.starter_pos < library_merge.old.size()) {
+    PanelRecipe &o = library_merge.old[library_merge.starter_pos++];
+    if (o.kind == KIND_STARTER) library_merge.out.push_back(o);
+    --budget;
+  }
+  if (library_merge.account_pos != library_merge.account.size() ||
+      library_merge.old_pos != library_merge.old.size() ||
+      library_merge.starter_pos != library_merge.old.size()) return;
+
+  for (PanelRecipe &p : library_merge.out) assign_uid(p);
+  lib.swap(library_merge.out);
+  library_merge.account.clear();
+  library_merge.old.clear();
+  library_merge.active = false;
   save_lib();
   rebuild_lists();
   detail_follow_library();
+  Serial.printf("[lib] merge complete: %u recipes\\n", (unsigned)lib.size());
+}
+
+void step_library_list_build() {
+  if (list_build == ListBuild::None) return;
+  constexpr size_t BUILD_BUDGET = 2;
+  size_t budget = BUILD_BUDGET;
+  while (budget && list_build_pos < lib.size()) {
+    PanelRecipe &p = lib[list_build_pos++];
+    if (list_build == ListBuild::Favorites) {
+      if (p.favorite) {
+        lv_obj_t *t = recipe_tile(fav_row, list_build_x, 0, FAV_W, FAV_H, p, true);
+        on_click(t, on_recipe_tile);
+        pressable(t);
+        list_build_x += FAV_W + G;
+        list_build_any = true;
+      }
+    } else if (seg_of(p) == seg) {
+      lv_obj_t *row = group(rec_list, 0, list_build_y, W - 2 * M, ROW_H);
+      lv_obj_set_user_data(row, (void *)(uintptr_t)p.uid);
+      on_click(row, on_recipe_tile);
+      pressable(row);
+      recipe_tile(row, 0, (ROW_H - TILE) / 2, TILE, TILE, p, false);
+      lv_obj_t *n = text(row, p.r.name, &inter_20b, hex(TEXT));
+      lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
+      lv_obj_set_width(n, W - 2 * M - TILE - 80);
+      lv_obj_set_pos(n, TILE + 20, 18);
+      char buf[64];
+      recipe_line(p.r, buf, sizeof buf);
+      lv_obj_t *sub = text(row, buf, &inter_16, hex(MUTED));
+      lv_obj_set_pos(sub, TILE + 20, 48);
+      lv_obj_t *chev = text(row, LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
+      lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -4, 0);
+      if (p.dirty && p.kind != KIND_SEED && cloud::state() == cloud::Acct::SignedIn) {
+        lv_obj_t *d = text(row, "Not saved to account", &inter_14, hex(0xE0A458));
+        lv_obj_align(d, LV_ALIGN_RIGHT_MID, -28, 0);
+      }
+      list_build_y += ROW_H + 8;
+      list_build_any = true;
+    }
+    --budget;
+  }
+  if (list_build_pos < lib.size()) return;
+  if (!list_build_any) {
+    if (list_build == ListBuild::Favorites) {
+      lv_obj_t *e = text(fav_row, "No favorites yet", &inter_20, hex(0xBDB4AC));
+      lv_obj_align(e, LV_ALIGN_LEFT_MID, 0, 0);
+    } else {
+      lv_obj_t *e = text(rec_list, seg == 1 ? "Recipes saved from share links appear here." :
+                                   seg == 0 ? "Sign in under Settings to bring in your recipes." : "",
+                         &inter_20, hex(MUTED));
+      lv_obj_set_pos(e, 4, 16);
+    }
+  }
+  if (list_build == ListBuild::Favorites) favorites_dirty = false;
+  else recipe_list_dirty = false;
+  list_build = ListBuild::None;
+}
+
+void step_library_work() {
+  if (library_merge.active) step_library_merge();
+  if (list_build != ListBuild::None) step_library_list_build();
 }
 
 // A recipe edited (or created) on the panel.
@@ -2371,7 +2438,7 @@ void open_account(lv_event_t *) {
 void handle_cloud(const cloud::Event &e) {
   switch (e.type) {
     case cloud::Ev::Synced:
-      merge_account(*e.list);
+      begin_merge_account(*e.list);
       delete e.list;
       break;
     case cloud::Ev::SyncFailed:
@@ -2633,7 +2700,9 @@ void tick() {
   int n = 0;
   while (n++ < 24 && ble_link::poll(e)) handle(e);
   cloud::Event ce;
-  while (cloud::poll(ce)) handle_cloud(ce);
+  int cloud_events = 0;
+  while (cloud_events++ < 3 && cloud::poll(ce)) handle_cloud(ce);
+  step_library_work();
 
   static uint32_t last = 0;
   if (millis() - last > 200) {
