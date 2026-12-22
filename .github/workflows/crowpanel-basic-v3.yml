@@ -5,6 +5,7 @@ on:
     branches:
       - fix/crowpanel-touch-navigation
       - dev/crowpanel-basic-v3-stabilization
+      - feature/arabic-english-social-login
   pull_request:
     branches:
       - main
