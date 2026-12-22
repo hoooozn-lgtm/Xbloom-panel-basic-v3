@@ -1163,6 +1163,30 @@ void build_text_entry() {
 
   te_lang_globe = pill(scr_pass, W - M - 54, 160, 44, 36, "◎", 0x2C2C2E, TEXT,
                        [](lv_event_t *) { set_keyboard_language(!te_input_arabic); });
+  lv_obj_t *globe = lv_obj_create(te_lang_globe);
+  lv_obj_remove_style_all(globe);
+  lv_obj_set_size(globe, 22, 22);
+  lv_obj_center(globe);
+  lv_obj_set_style_radius(globe, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_border_width(globe, 2, 0);
+  lv_obj_set_style_border_color(globe, hex(TEXT), 0);
+  lv_obj_set_style_bg_opa(globe, LV_OPA_TRANSP, 0);
+  lv_obj_remove_flag(globe, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_remove_flag(globe, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *vertical = lv_obj_create(globe);
+  lv_obj_remove_style_all(vertical);
+  lv_obj_set_size(vertical, 9, 18);
+  lv_obj_center(vertical);
+  lv_obj_set_style_radius(vertical, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_border_width(vertical, 1, 0);
+  lv_obj_set_style_border_color(vertical, hex(TEXT), 0);
+  lv_obj_set_style_bg_opa(vertical, LV_OPA_TRANSP, 0);
+  lv_obj_t *horizontal = lv_obj_create(globe);
+  lv_obj_remove_style_all(horizontal);
+  lv_obj_set_size(horizontal, 18, 1);
+  lv_obj_center(horizontal);
+  lv_obj_set_style_bg_color(horizontal, hex(TEXT), 0);
+  lv_obj_set_style_bg_opa(horizontal, LV_OPA_COVER, 0);
 
   te_keyboard = lv_keyboard_create(scr_pass);
   lv_obj_set_size(te_keyboard, W, H - 204);
