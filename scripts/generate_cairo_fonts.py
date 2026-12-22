@@ -22,17 +22,17 @@ SIZES = (16, 20, 26, 34)
 
 with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
     tmp = Path(tmp)
-    variable = tmp / "NotoSansArabic-variable.ttf"
+    variable = tmp / "NotoKufiArabic-variable.ttf"
     urllib.request.urlretrieve(SOURCE, variable)
     for weight, suffix in ((400, ""), (700, "b")):
-        instance = tmp / f"NotoSansArabic-{weight}.ttf"
+        instance = tmp / f"NotoKufiArabic-{weight}.ttf"
         font = TTFont(variable)
         instantiateVariableFont(font, {"wght": weight}, inplace=True)
         cmap = set().union(*(table.cmap.keys() for table in font["cmap"].tables))
         presentation_forms = sum(1 for cp in range(0xFE70, 0xFF00) if cp in cmap)
         if presentation_forms < 100 or 0xFEFB not in cmap or 0xFEFC not in cmap:
             raise SystemExit(
-                f"Noto Sans Arabic is missing LVGL presentation forms: {presentation_forms} glyphs"
+                f"Noto Kufi Arabic is missing LVGL presentation forms: {presentation_forms} glyphs"
             )
         font.save(instance)
         for size in SIZES:
@@ -44,7 +44,6 @@ with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
                 "--size", str(size),
                 "--bpp", "4",
                 "--format", "lvgl",
-                "--no-compress",
                 "--lv-include", "lvgl.h",
                 "--lv-font-name", name,
                 "--range", RANGES,
