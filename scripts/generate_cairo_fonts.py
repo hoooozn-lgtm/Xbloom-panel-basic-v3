@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build size-matched LVGL Cairo Arabic fonts from the OFL-licensed upstream source."""
+"""Build size-matched LVGL Noto Sans Arabic fonts with verified presentation-form coverage."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -20,7 +20,7 @@ RANGES = (
 )
 SIZES = (16, 20, 26, 34)
 
-with tempfile.TemporaryDirectory(prefix="cairo-lvgl-") as tmp:
+with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
     tmp = Path(tmp)
     variable = tmp / "NotoSansArabic-variable.ttf"
     urllib.request.urlretrieve(SOURCE, variable)
