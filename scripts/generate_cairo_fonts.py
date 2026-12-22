@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate compact Cairo Arabic LVGL fonts; Latin glyphs fall back to Inter."""
+"""Generate compact Noto Sans Arabic Arabic LVGL fonts; Latin glyphs fall back to Inter."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -10,8 +10,8 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (
-    "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/"
-    "ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf"
+    "https://raw.githubusercontent.com/google/fonts/e5ee31305efa101c2cae65f44d9642df2c8f0b4d/"
+    "ofl/cairo/Noto Sans Arabic%5Bslnt%2Cwght%5D.ttf"
 )
 
 # Keep Arabic core letters, Arabic-Indic digits, punctuation, vowel marks,
@@ -19,19 +19,19 @@ SOURCE = (
 # are supplied by the matching Inter fallback instead.
 RANGES = (
     "0x60C,0x61B,0x61F,"
-    "0x621-0x652,0x660-0x669,"
+    "0x621-0x63A,0x640-0x652,0x660-0x669,"
     "0xFE70-0xFEFC"
 )
 SIZES = (16, 20, 26, 34)
 FALLBACKS = {
-    "cairo_ar_16": "inter_16",
-    "cairo_ar_20": "inter_20",
-    "cairo_ar_26": "inter_26b",
-    "cairo_ar_34": "inter_34b",
-    "cairo_ar_16b": "inter_16",
-    "cairo_ar_20b": "inter_20b",
-    "cairo_ar_26b": "inter_26b",
-    "cairo_ar_34b": "inter_34b",
+    "noto_ar_16": "inter_16",
+    "noto_ar_20": "inter_20",
+    "noto_ar_26": "inter_26b",
+    "noto_ar_34": "inter_34b",
+    "noto_ar_16b": "inter_16",
+    "noto_ar_20b": "inter_20b",
+    "noto_ar_26b": "inter_26b",
+    "noto_ar_34b": "inter_34b",
 }
 # Exact Arabic presentation-form codepoints emitted by LVGL 9.1.0's
 # src/misc/lv_text_ap.c for standard Arabic letters and lam-alef forms.
@@ -55,7 +55,7 @@ PRESENTATION_FORMS = {
     for cp in range(start, end + 1)
 }
 REQUIRED = (
-    set(range(0x0621, 0x064B))
+    (set(range(0x0621, 0x063B)) | set(range(0x0640, 0x064B)))
     | set(range(0x064B, 0x0653))  # Arabic vowel marks kept unchanged by LVGL
     | set(range(0x0660, 0x066A))
     | {0x060C, 0x061B, 0x061F, 0x0640}
@@ -64,23 +64,23 @@ REQUIRED = (
 
 with tempfile.TemporaryDirectory(prefix="cairo-ar-lvgl-") as tmp:
     tmp = Path(tmp)
-    variable = tmp / "Cairo-variable.ttf"
+    variable = tmp / "Noto Sans Arabic-variable.ttf"
     urllib.request.urlretrieve(SOURCE, variable)
 
     for weight, suffix in ((400, ""), (700, "b")):
-        instance = tmp / f"Cairo-{weight}.ttf"
+        instance = tmp / f"Noto Sans Arabic-{weight}.ttf"
         font = TTFont(variable)
-        instantiateVariableFont(font, {"wght": weight, "slnt": 0}, inplace=True)
+        instantiateVariableFont(font, {"wght": weight, "wdth": 100}, inplace=True)
         cmap = set().union(*(table.cmap.keys() for table in font["cmap"].tables))
 
         missing = sorted(REQUIRED - cmap)
         if missing:
-            raise SystemExit("Cairo is missing LVGL-required Arabic glyphs: " +
+            raise SystemExit("Noto Sans Arabic is missing LVGL-required Arabic glyphs: " +
                              ", ".join(f"U+{cp:04X}" for cp in missing))
         font.save(instance)
 
         for size in SIZES:
-            name = f"cairo_ar_{size}{suffix}"
+            name = f"noto_ar_{size}{suffix}"
             output = ROOT / "src" / "fonts" / f"{name}.c"
             subprocess.run([
                 "npx", "--yes", "lv_font_conv",
