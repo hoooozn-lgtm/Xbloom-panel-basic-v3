@@ -825,7 +825,8 @@ lv_obj_t *row(lv_obj_t *card, int i, int h, const char *label, lv_obj_t **value_
     lv_obj_update_layout(l);
     lv_obj_set_width(*value_out, w - 16 - lv_obj_get_width(l) - 24 + right);  // all the space the label leaves
     lv_obj_set_style_text_align(*value_out, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(*value_out, LV_ALIGN_RIGHT_MID, right, 0);
+    lv_obj_align(*value_out, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+                 ui_language == 1 ? 16 : right, 0);
   }
   return r;
 }
@@ -833,7 +834,8 @@ lv_obj_t *row(lv_obj_t *card, int i, int h, const char *label, lv_obj_t **value_
 lv_obj_t *toggle(lv_obj_t *row_obj, bool on, lv_event_cb_t cb) {
   lv_obj_t *s = lv_switch_create(row_obj);
   lv_obj_set_size(s, 56, 32);
-  lv_obj_align(s, LV_ALIGN_RIGHT_MID, -16, 0);
+  lv_obj_align(s, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+               ui_language == 1 ? 16 : -16, 0);
   lv_obj_set_style_bg_color(s, hex(0x39393D), LV_PART_MAIN);
   lv_obj_set_style_bg_color(s, hex(GREEN), LV_PART_INDICATOR | LV_STATE_CHECKED);
   lv_obj_set_style_bg_color(s, hex(0xFFFFFF), LV_PART_KNOB);
@@ -848,7 +850,8 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_t *d = lv_dropdown_create(row_obj);
   lv_dropdown_set_options_static(d, options);
   lv_obj_set_size(d, 140, 38);
-  lv_obj_align(d, LV_ALIGN_RIGHT_MID, -12, 0);
+  lv_obj_align(d, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+               ui_language == 1 ? 12 : -12, 0);
   lv_obj_set_style_bg_color(d, hex(0x2C2C2E), 0);
   lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(d, 0, 0);
