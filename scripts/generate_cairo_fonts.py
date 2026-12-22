@@ -10,9 +10,8 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (
-    "https://raw.githubusercontent.com/Gue3bara/Cairo/"
-    "73d16933c6a0f341c27a69e401da83dcb0d53114/"
-    "fonts/Cairo/variable/Cairo%5Bslnt%2Cwght%5D.ttf"
+    "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/"
+    "ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf"
 )
 RANGES = (
     "0x20-0x7E,0xA0-0xFF,0x600-0x6FF,"
@@ -23,15 +22,21 @@ SIZES = (16, 20, 26, 34)
 
 with tempfile.TemporaryDirectory(prefix="cairo-lvgl-") as tmp:
     tmp = Path(tmp)
-    variable = tmp / "Cairo-variable.ttf"
+    variable = tmp / "NotoSansArabic-variable.ttf"
     urllib.request.urlretrieve(SOURCE, variable)
     for weight, suffix in ((400, ""), (700, "b")):
-        instance = tmp / f"Cairo-{weight}.ttf"
+        instance = tmp / f"NotoSansArabic-{weight}.ttf"
         font = TTFont(variable)
-        instantiateVariableFont(font, {"wght": weight, "slnt": 0}, inplace=True)
+        instantiateVariableFont(font, {"wght": weight, "wdth": 100}, inplace=True)
+        cmap = set().union(*(table.cmap.keys() for table in font["cmap"].tables))
+        presentation_forms = sum(1 for cp in range(0xFE70, 0xFF00) if cp in cmap)
+        if presentation_forms < 100 or 0xFEFB not in cmap or 0xFEFC not in cmap:
+            raise SystemExit(
+                f"Noto Sans Arabic is missing LVGL presentation forms: {presentation_forms} glyphs"
+            )
         font.save(instance)
         for size in SIZES:
-            name = f"cairo_{size}{suffix}"
+            name = f"noto_ar_{size}{suffix}"
             output = ROOT / "src" / "fonts" / f"{name}.c"
             subprocess.run([
                 "npx", "--yes", "lv_font_conv",
