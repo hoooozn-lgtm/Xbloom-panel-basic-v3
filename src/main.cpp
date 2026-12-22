@@ -338,5 +338,18 @@ void loop() {
                   (unsigned long)display_flush_errors);
     last_vsync_count = current_vsync;
   }
+
+  static uint32_t last_memory_diag_ms = 0;
+  if (millis() - last_memory_diag_ms >= 30000) {
+    last_memory_diag_ms = millis();
+    const size_t internal_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    const size_t internal_largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+    const size_t internal_minimum = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+    const size_t psram_free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    Serial.printf("[mem] internal free=%u largest=%u minimum=%u PSRAM free=%u\\n",
+                  (unsigned)internal_free, (unsigned)internal_largest,
+                  (unsigned)internal_minimum, (unsigned)psram_free);
+    if (internal_largest < 16 * 1024) Serial.println("[mem] WARNING: low internal DMA-capable heap");
+  }
   delay(2);
 }
