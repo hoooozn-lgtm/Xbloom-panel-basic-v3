@@ -1,6 +1,7 @@
 #include "panel_net.h"
 
 #include <Arduino.h>
+#include <algorithm>
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <WiFi.h>
