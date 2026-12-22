@@ -60,6 +60,12 @@ Flash المتاحة 4 MB. يستخدم جدول التقسيم الحالي ت�
 
 لا تستخدم ملف تحديث قديم أو Firmware مبنياً للوحة Advance.
 
+## Security and privacy
+
+Wi-Fi credentials and xBloom account credentials/session data are currently stored in ESP32 NVS so the panel can reconnect and synchronize automatically. This build does not enable ESP32 Secure Boot or Flash Encryption; physical access to the device/flash may therefore expose stored data. Treat the panel as a trusted personal device, do not expose it to untrusted networks, and do not publish serial logs containing account or network details. Production-grade credential protection requires a per-device provisioning process with Secure Boot and Flash Encryption enabled and tested.
+
+The local HTTP firmware updater has been removed from this 4 MB single-slot build. No unauthenticated firmware-upload endpoint is started. Any future network updater must include image signature verification, authenticated access, and a partition/rollback design before it is enabled.
+
 ## اختبارات ما قبل Release
 
 - [ ] تشغيل مستمر لمدة 24 ساعة مع Wi-Fi وBLE واتصال xBloom.
