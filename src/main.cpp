@@ -70,7 +70,19 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
 // or halfway when sleep is 1 min.
 static uint32_t off_after_ms() { const int m = net::pref_sleep_min(); return m <= 0 ? UINT32_MAX : (uint32_t)m * 60000; }
 static uint32_t dim_after_ms() { return net::pref_sleep_min() == 1 ? 30000 : 60000; }
-static const uint8_t BL_ON = 255, BL_DIM = 128, BL_CLOCK = 72, BL_OFF = 0;  // GPIO2 PWM, active-high
+static const uint8_t BL_OFF = 0;
+static int applied_brightness = -1;
+static uint8_t brightness_level(uint8_t relative_percent) {
+  const int user = net::pref_brightness();
+  const int level = (user * relative_percent * 255 + 5000) / 10000;
+  return (uint8_t)std::max(0, std::min(255, level));
+}
+static void apply_screen_backlight() {
+  const uint8_t level = screen == Screen::On ? brightness_level(100)
+                      : screen == Screen::Dim ? brightness_level(50)
+                      : screen == Screen::Clock ? brightness_level(28) : BL_OFF;
+  backlight(level);
+}
 static bool backlight_pwm_ready = false;
 enum class Screen { On, Dim, Clock, Off };
 static Screen screen = Screen::On;
@@ -88,7 +100,7 @@ static void set_screen(Screen s) {
   if (s == screen) return;
   screen = s;
   ui::show_clock(s == Screen::Clock);
-  backlight(s == Screen::On ? BL_ON : s == Screen::Dim ? BL_DIM : s == Screen::Clock ? BL_CLOCK : BL_OFF);
+  apply_screen_backlight();
   static const char *names[] = {"on", "dim", "clock", "off"};
   Serial.printf("[screen] %s\n", names[(int)s]);
 }
@@ -133,6 +145,11 @@ static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
 }
 
 static void update_screen_power() {
+  const int requested_brightness = net::pref_brightness();
+  if (requested_brightness != applied_brightness) {
+    applied_brightness = requested_brightness;
+    apply_screen_backlight();
+  }
   if (ui::take_wake() || ui::busy()) {
     if (screen != Screen::On) wake_screen();
     else lv_display_trigger_activity(nullptr);
@@ -261,7 +278,8 @@ void setup() {
   if (!backlight_pwm_ready) {
     Serial.println("[board] GPIO2 LEDC attach failed; using binary backlight");
   }
-  backlight(BL_ON);
+  applied_brightness = net::pref_brightness();
+  apply_screen_backlight();
 
   ble_link::begin();
   Serial.printf("[mem] internal free %u, largest block %u, PSRAM free %u\n",
