@@ -276,8 +276,9 @@ lv_obj_t *group(lv_obj_t *parent, int x, int y, int w, int h) {
 
 lv_obj_t *text(lv_obj_t *parent, const char *t, const lv_font_t *f, lv_color_t c) {
   lv_obj_t *l = lv_label_create(parent);
-  set_text(l, t);
+  // Set the base font first; set_text may replace it with the Arabic font.
   lv_obj_set_style_text_font(l, f, 0);
+  set_text(l, t);
   set_text_color(l, c, 0);
   return l;
 }
@@ -794,7 +795,8 @@ net::Wifi last_wifi = (net::Wifi)255;
 // A titled group of rows (iOS-style inset list).
 lv_obj_t *section(lv_obj_t *parent, const char *title, int x, int y, int w, int rows, int row_h) {
   lv_obj_t *t = text(parent, title, &inter_14, hex(MUTED));
-  lv_obj_set_pos(t, x + 4, y);
+  if (ui_language == 1) lv_obj_align(t, LV_ALIGN_TOP_RIGHT, -x - 4, y);
+  else lv_obj_set_pos(t, x + 4, y);
   return box(parent, x, y + 24, w, rows * row_h, 0x1C1C1E, R_SM);
 }
 
@@ -804,11 +806,14 @@ lv_obj_t *row(lv_obj_t *card, int i, int h, const char *label, lv_obj_t **value_
   lv_obj_t *r = group(card, 0, i * h, w, h);
   if (i > 0) box(r, 16, 0, w - 16, 1, HAIRLINE, 0);
   lv_obj_t *l = text(r, label, &inter_20, hex(TEXT));
-  lv_obj_align(l, LV_ALIGN_LEFT_MID, 16, 0);
+  lv_obj_align(l, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID,
+               ui_language == 1 ? -16 : 16, 0);
   int right = -16;
   if (cb) {
-    lv_obj_t *ch = text(r, LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
-    lv_obj_align(ch, LV_ALIGN_RIGHT_MID, -16, 0);
+    lv_obj_t *ch = text(r, ui_language == 1 ? LV_SYMBOL_LEFT : LV_SYMBOL_RIGHT,
+                        &lv_font_montserrat_16, hex(0x48484A));
+    lv_obj_align(ch, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+                 ui_language == 1 ? 16 : -16, 0);
     right = -40;
     on_click(r, cb);
     lv_obj_set_style_bg_color(r, hex(0x2C2C2E), LV_STATE_PRESSED);
