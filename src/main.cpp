@@ -8,6 +8,7 @@
 #error "64-byte ESP32-S3 data cache line is required for RGB bounce-buffer mode"
 #endif
 #include <Arduino.h>
+#include <algorithm>
 #include <Wire.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_rgb.h>
@@ -71,21 +72,10 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
 static uint32_t off_after_ms() { const int m = net::pref_sleep_min(); return m <= 0 ? UINT32_MAX : (uint32_t)m * 60000; }
 static uint32_t dim_after_ms() { return net::pref_sleep_min() == 1 ? 30000 : 60000; }
 static const uint8_t BL_OFF = 0;
-static int applied_brightness = -1;
-static uint8_t brightness_level(uint8_t relative_percent) {
-  const int user = net::pref_brightness();
-  const int level = (user * relative_percent * 255 + 5000) / 10000;
-  return (uint8_t)std::max(0, std::min(255, level));
-}
-static void apply_screen_backlight() {
-  const uint8_t level = screen == Screen::On ? brightness_level(100)
-                      : screen == Screen::Dim ? brightness_level(50)
-                      : screen == Screen::Clock ? brightness_level(28) : BL_OFF;
-  backlight(level);
-}
-static bool backlight_pwm_ready = false;
 enum class Screen { On, Dim, Clock, Off };
 static Screen screen = Screen::On;
+static bool backlight_pwm_ready = false;
+static int applied_brightness = -1;
 static bool swallow_touch = false;  // the touch that wakes the screen does nothing else
 
 static void backlight(uint8_t level) {
@@ -94,6 +84,19 @@ static void backlight(uint8_t level) {
   // unattached LEDC pin.
   if (backlight_pwm_ready) ledcWrite(2, level);
   else digitalWrite(2, level ? HIGH : LOW);
+}
+
+static uint8_t brightness_level(uint8_t relative_percent) {
+  const int user = net::pref_brightness();
+  const int level = (user * relative_percent * 255 + 5000) / 10000;
+  return (uint8_t)std::max(0, std::min(255, level));
+}
+
+static void apply_screen_backlight() {
+  const uint8_t level = screen == Screen::On ? brightness_level(100)
+                      : screen == Screen::Dim ? brightness_level(50)
+                      : screen == Screen::Clock ? brightness_level(28) : BL_OFF;
+  backlight(level);
 }
 
 static void set_screen(Screen s) {
