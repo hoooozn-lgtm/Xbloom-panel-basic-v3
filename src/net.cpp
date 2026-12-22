@@ -3,8 +3,6 @@
 #include <Arduino.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
-#include <Update.h>
-#include <WebServer.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
@@ -19,7 +17,6 @@ const char *TZ_RIYADH = "<+03>-3";  // POSIX TZ: UTC+3, no daylight saving
 Preferences prefs;
 SemaphoreHandle_t mtx = nullptr;
 bool g_ready = false;
-WebServer server(80);
 
 // shared state (guarded by mtx where it's more than one word)
 volatile net::Wifi g_state = net::Wifi::Off;
@@ -31,14 +28,7 @@ net::Ap g_aps[24];
 int g_n_aps = 0;
 bool g_pref_clock = true, g_pref_night = false;
 int g_pref_sleep = 3, g_pref_ccolor = 0;
-volatile bool g_server_started = false, g_mdns = false, g_ntp = false;
-
-volatile bool g_page_enabled = false;
-volatile net::Upd g_upd = net::Upd::Idle;
-volatile int g_upd_pct = 0;
-char g_upd_err[64] = "";
-size_t g_upd_total = 0, g_upd_written = 0;
-uint8_t g_upd_probe[2];
+bool g_mdns = false, g_ntp = false;
 
 struct Lock {
   bool held = false;
@@ -50,136 +40,10 @@ struct Lock {
   }
 };
 
-void set_err(const char *e) {
-  Lock l;
-  strlcpy(g_upd_err, e, sizeof g_upd_err);
-}
-
-// ---------------------------------------------------------------------------
-// update web page
-// ---------------------------------------------------------------------------
-const char PAGE[] PROGMEM = R"HTML(<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>xBloom Panel update</title>
-<style>
-:root{color-scheme:dark}body{margin:0;background:#000;color:#fff;font:16px -apple-system,system-ui,sans-serif}
-main{max-width:440px;margin:0 auto;padding:32px 20px}h1{font-size:26px;margin:0 0 4px}.sub{color:#8e8e93;margin:0 0 28px}
-.card{background:#1c1c1e;border-radius:16px;padding:20px}label{display:block;color:#aeaeb2;margin-bottom:10px}
-input[type=file]{width:100%;color:#fff}button{margin-top:20px;width:100%;border:0;border-radius:28px;padding:16px;
-font-size:17px;font-weight:600;background:#fff;color:#000}button:disabled{opacity:.4}
-.bar{height:8px;background:#2c2c2e;border-radius:4px;margin-top:20px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#34c759}
-#msg{margin-top:14px;min-height:22px;color:#aeaeb2}.err{color:#ff6b6b!important}.ok{color:#34c759!important}
-</style></head><body><main><h1>xBloom Panel</h1><p class="sub">Installed version %VER%</p>
-<div class="card"><label for="f">Choose the update file (<b>xbloom-panel-update.bin</b>)</label>
-<input id="f" type="file" accept=".bin"><button id="b" disabled>Install update</button>
-<div class="bar"><i id="p"></i></div><div id="msg"></div></div></main><script>
-const f=document.getElementById('f'),b=document.getElementById('b'),p=document.getElementById('p'),m=document.getElementById('msg');
-f.onchange=()=>{b.disabled=!f.files.length;m.textContent='';m.className=''};
-b.onclick=()=>{const x=new XMLHttpRequest(),d=new FormData();d.append('fw',f.files[0]);b.disabled=f.disabled=true;
-m.className='';m.textContent='Uploading...';x.upload.onprogress=e=>{if(e.lengthComputable)p.style.width=(e.loaded/e.total*100)+'%'};
-x.onload=()=>{let r={};try{r=JSON.parse(x.responseText)}catch(e){}
-if(x.status==200&&r.ok){p.style.width='100%';m.className='ok';m.textContent='Installed. The panel is restarting.'}
-else{m.className='err';m.textContent=r.error||('Failed ('+x.status+')');b.disabled=f.disabled=false}};
-x.onerror=()=>{m.className='err';m.textContent='Connection lost. Try again.';b.disabled=f.disabled=false};
-x.open('POST','/update');x.send(d)};
-</script></body></html>)HTML";
-
-void send_json(int code, bool ok, const char *err = "") {
-  String body = ok ? String("{\"ok\":true}") : String("{\"ok\":false,\"error\":\"") + err + "\"}";
-  server.send(code, "application/json", body);
-}
-
-void handle_root() {
-  if (!g_page_enabled) {
-    server.send(403, "text/plain", "Open Settings > Software update on the panel first, then reload this page.");
-    return;
-  }
-  String page = FPSTR(PAGE);
-  page.replace("%VER%", FW_VERSION);
-  server.send(200, "text/html", page);
-}
-
-void handle_upload() {
-  HTTPUpload &up = server.upload();
-  switch (up.status) {
-    case UPLOAD_FILE_START:
-      g_upd_written = 0;
-      g_upd_probe[0] = g_upd_probe[1] = 0;
-      g_upd_total = server.header("Content-Length").toInt();
-      set_err("");
-      if (!g_page_enabled) { set_err("Open Settings > Software update on the panel first"); g_upd = net::Upd::Failed; return; }
-      g_upd_pct = 0;
-      g_upd = net::Upd::Receiving;
-      if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
-        set_err("Not enough space for the update");
-        g_upd = net::Upd::Failed;
-      }
-      break;
-    case UPLOAD_FILE_WRITE:
-      if (g_upd != net::Upd::Receiving) return;
-      // The USB file (firmware.factory.bin) starts with the bootloader and has the
-      // partition table (magic AA 50) at 0x8000 - it must never go into an app slot.
-      for (size_t i = 0; i < up.currentSize; ++i) {
-        size_t off = g_upd_written + i;
-        if (off == 0x8000 || off == 0x8001) g_upd_probe[off - 0x8000] = up.buf[i];
-      }
-      if (g_upd_written + up.currentSize > 0x8001 && g_upd_probe[0] == 0xAA && g_upd_probe[1] == 0x50) {
-        Update.abort();
-        set_err("That's the USB file. Use xbloom-panel-update.bin");
-        g_upd = net::Upd::Failed;
-        return;
-      }
-      if (Update.write(up.buf, up.currentSize) != up.currentSize) {
-        set_err(Update.errorString());
-        Update.abort();
-        g_upd = net::Upd::Failed;
-        return;
-      }
-      g_upd_written += up.currentSize;
-      if (g_upd_total > 0) g_upd_pct = (int)min<size_t>(99, g_upd_written * 100 / g_upd_total);
-      break;
-    case UPLOAD_FILE_END:
-      if (g_upd != net::Upd::Receiving) return;
-      if (Update.end(true)) {
-        g_upd_pct = 100;
-        g_upd = net::Upd::Done;
-      } else {
-        set_err(Update.errorString());
-        g_upd = net::Upd::Failed;
-      }
-      break;
-    case UPLOAD_FILE_ABORTED:
-      Update.abort();
-      set_err("Upload interrupted");
-      g_upd = net::Upd::Failed;
-      break;
-  }
-}
-
-void handle_update_done() {
-  if (g_upd == net::Upd::Done) {
-    send_json(200, true);
-    delay(1500);  // let the reply reach the phone and the panel show "restarting"
-    ESP.restart();
-  } else {
-    char err[64];
-    {
-      Lock l;
-      strlcpy(err, g_upd_err[0] ? g_upd_err : "Update failed", sizeof err);
-    }
-    send_json(400, false, err);
-  }
-}
-
+// OTA is intentionally not exposed over HTTP on the 4 MB single-slot build.
+// A future OTA implementation must add signed image verification, authenticated
+// access, and a safe partition/rollback layout before enabling a network endpoint.
 void start_services() {
-  if (!g_server_started) {
-    const char *hdrs[] = {"Content-Length"};
-    server.collectHeaders(hdrs, 1);
-    server.on("/", HTTP_GET, handle_root);
-    server.on("/update", HTTP_POST, handle_update_done, handle_upload);
-    server.onNotFound([] { server.send(404, "text/plain", "Not found"); });
-    server.begin();
-    g_server_started = true;
-  }
   if (!g_mdns && MDNS.begin(HOST)) {
     MDNS.addService("http", "tcp", 80);
     g_mdns = true;
@@ -288,8 +152,7 @@ void net_task(void *) {
       do_scan();
     }
     update_state();
-    if (g_server_started) server.handleClient();
-    vTaskDelay(pdMS_TO_TICKS(g_upd == net::Upd::Receiving ? 1 : 20));
+    vTaskDelay(pdMS_TO_TICKS(20));
   }
 }
 
@@ -378,10 +241,10 @@ bool local_time(struct tm *out) {
   return true;
 }
 
-void update_page(bool enabled) { g_page_enabled = enabled; if (enabled && g_upd != Upd::Receiving) g_upd = Upd::Idle; }
-Upd update_state() { return g_upd; }
-int update_progress() { return g_upd_pct; }
-const char *update_error() { return g_upd_err; }
+void update_page(bool) {}  // OTA is disabled on the single-slot 4 MB target.
+Upd update_state() { return Upd::Idle; }
+int update_progress() { return 0; }
+const char *update_error() { return "OTA is disabled on the 4 MB single-slot build"; }
 
 bool pref_clock() { return g_pref_clock; }
 void set_pref_clock(bool on) { g_pref_clock = on; prefs.putBool("clock", on); }
