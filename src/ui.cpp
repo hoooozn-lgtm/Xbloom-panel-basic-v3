@@ -21,6 +21,15 @@
 #include "ui_theme.h"
 #include "dotfx.h"
 
+LV_FONT_DECLARE(cairo_16);
+LV_FONT_DECLARE(cairo_20);
+LV_FONT_DECLARE(cairo_26);
+LV_FONT_DECLARE(cairo_34);
+LV_FONT_DECLARE(cairo_16b);
+LV_FONT_DECLARE(cairo_20b);
+LV_FONT_DECLARE(cairo_26b);
+LV_FONT_DECLARE(cairo_34b);
+
 using th::hex;
 using namespace th;
 
@@ -210,12 +219,36 @@ bool has_arabic(const char *s) {
   return false;
 }
 
+const lv_font_t *latin_font_for(const lv_font_t *font) {
+  if (font == &cairo_16) return &inter_16;
+  if (font == &cairo_20) return &inter_20;
+  if (font == &cairo_26) return &inter_26b;
+  if (font == &cairo_34) return &inter_34b;
+  if (font == &cairo_16b) return &inter_16;
+  if (font == &cairo_20b) return &inter_20b;
+  if (font == &cairo_26b) return &inter_26b;
+  if (font == &cairo_34b) return &inter_34b;
+  return font ? font : &inter_16;
+}
+
+const lv_font_t *arabic_font_for(const lv_font_t *font) {
+  const bool bold = font == &inter_20b || font == &inter_26b ||
+                    font == &inter_34b || font == &inter_64b ||
+                    font == &inter_120_bold;
+  if (font == &inter_14 || font == &inter_16) return bold ? &cairo_16b : &cairo_16;
+  if (font == &inter_20 || font == &inter_20b) return bold ? &cairo_20b : &cairo_20;
+  if (font == &inter_26b) return &cairo_26b;
+  if (font == &inter_34b || font == &inter_44 || font == &inter_64b ||
+      font == &inter_120_bold) return bold ? &cairo_34b : &cairo_34;
+  return &cairo_20;
+}
+
 void set_text(lv_obj_t *l, const char *t) {
   t = tr(t);
   const bool arabic = has_arabic(t);
-  if (arabic) lv_obj_set_style_text_font(l, &lv_font_dejavu_16_persian_hebrew, 0);
-  // Direction follows the actual text, not the selected UI language. This
-  // keeps email addresses, SSIDs and Latin recipe names readable in Arabic UI.
+  const lv_font_t *current = lv_obj_get_style_text_font(l, 0);
+  const lv_font_t *base = latin_font_for(current);
+  lv_obj_set_style_text_font(l, arabic ? arabic_font_for(base) : base, 0);
   lv_obj_set_style_base_dir(l, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(l, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   const char *cur = lv_label_get_text(l);
@@ -276,11 +309,9 @@ lv_obj_t *group(lv_obj_t *parent, int x, int y, int w, int h) {
 
 lv_obj_t *text(lv_obj_t *parent, const char *t, const lv_font_t *f, lv_color_t c) {
   lv_obj_t *l = lv_label_create(parent);
+  lv_obj_set_style_text_font(l, f ? f : &inter_16, 0);
   set_text(l, t);
-  lv_obj_set_style_text_font(l, has_arabic(tr(t)) ? &lv_font_dejavu_16_persian_hebrew : f, 0);
   set_text_color(l, c, 0);
-  lv_obj_set_style_base_dir(l, ui_language == 1 ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
-  lv_obj_set_style_text_align(l, ui_language == 1 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   return l;
 }
 
