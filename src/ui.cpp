@@ -155,6 +155,9 @@ lv_obj_t *page_home, *page_recipes, *page_settings, *tab_lbl[3];
 lv_obj_t *home_name, *home_chev, *home_status, *home_spin, *home_dot, *fav_row;
 lv_obj_t *seg_pill, *seg_lbl[3], *rec_list;
 int seg = 0;
+int active_tab = 0;
+bool favorites_dirty = false;
+bool recipe_list_dirty = false;
 lv_obj_t *sb_bt, *sb_wifi, *sb_clock;
 
 // detail
@@ -578,11 +581,15 @@ void refresh_detail();
 void go_home_from_detail(lv_event_t * = nullptr) { load(scr_home, Anim::PopRight); }
 void go_home_from_module() { load(scr_home, Anim::DropDown); }
 
+void refresh_visible_library_lists();
+
 void set_tab(int t) {
+  active_tab = t;
   show(page_home, t == 0);
   show(page_recipes, t == 1);
   show(page_settings, t == 2);
   for (int i = 0; i < 3; ++i) set_text_color(tab_lbl[i], hex(i == t ? TEXT : MUTED), 0);
+  refresh_visible_library_lists();
 }
 
 void open_recipe(uint32_t uid, Anim a = Anim::PushLeft) {
@@ -629,6 +636,7 @@ void open_scale(lv_event_t *) {
 const int FAV_W = 160, FAV_H = 100;
 
 void build_favorites() {
+  favorites_dirty = false;
   lv_obj_clean(fav_row);
   int x = 0;
   for (size_t i = 0; i < lib.size(); ++i) {
@@ -696,6 +704,7 @@ void build_home_page(lv_obj_t *page) {
 const int ROW_H = 88, TILE = 72;
 
 void build_recipe_list() {
+  recipe_list_dirty = false;
   lv_obj_clean(rec_list);
   int y = 0;
   for (size_t i = 0; i < lib.size(); ++i) {
@@ -734,7 +743,8 @@ void set_seg(int s) {
   const int third = (W - 2 * M - 8) / 3;
   lv_obj_set_x(seg_pill, 4 + s * third);
   for (int i = 0; i < 3; ++i) set_text_color(seg_lbl[i], hex(i == s ? 0x000000 : MUTED), 0);
-  build_recipe_list();
+  recipe_list_dirty = true;
+  refresh_visible_library_lists();
 }
 
 void build_recipes_page(lv_obj_t *page) {
@@ -1840,9 +1850,20 @@ void load_lib() {
   for (PanelRecipe &p : lib) assign_uid(p);
 }
 
+// Library changes are committed independently from LVGL. Rebuild only the
+// list currently visible to the user; hidden pages are refreshed on entry.
+// This avoids destroying/recreating hundreds of LVGL objects inside a cloud
+// sync event while the account screen is active.
+void refresh_visible_library_lists() {
+  if (lv_screen_active() != scr_home) return;
+  if (active_tab == 0 && favorites_dirty) build_favorites();
+  else if (active_tab == 1 && recipe_list_dirty) build_recipe_list();
+}
+
 void rebuild_lists() {
-  build_favorites();
-  build_recipe_list();
+  favorites_dirty = true;
+  recipe_list_dirty = true;
+  refresh_visible_library_lists();
 }
 
 // After a recipe changed or vanished: keep the recipe screen honest.
@@ -1936,7 +1957,8 @@ void toggle_favorite(uint32_t uid) {
   if (!p) return;
   p->favorite = !p->favorite;
   save_lib();
-  build_favorites();
+  favorites_dirty = true;
+  refresh_visible_library_lists();
 }
 
 // ============================================================================
@@ -2361,7 +2383,8 @@ void handle_cloud(const cloud::Event &e) {
         strlcpy(p->id, e.id, sizeof p->id);
         p->dirty = false;
         save_lib();
-        build_recipe_list();
+        recipe_list_dirty = true;
+        refresh_visible_library_lists();
       }
       break;
     case cloud::Ev::PushFailed: {
