@@ -30,7 +30,10 @@ SOFTWARE.
 ## Elecrow CrowPanel examples
 Display/touch bring-up (src/main.cpp, include/LovyanGFX_Driver.h) is adapted to Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H), using the manufacturer reference: https://github.com/Elecrow-RD/CrowPanel-5.0-HMI-ESP32-Display-800x480
 
-## Libraries
-LVGL (MIT), LovyanGFX (FreeBSD), NimBLE-Arduino (Apache-2.0), Arduino-ESP32 (LGPL-2.1).
+## Fonts
+- Cairo Arabic: SIL Open Font License 1.1; original notice and license are retained in `src/fonts/CAIRO-OFL.txt`. The build generates size-specific LVGL C fonts from the upstream variable TTF.
+- Inter: SIL Open Font License 1.1; original notice and license are retained in `src/fonts/`.
+- The Noto Sans Arabic license file is retained for attribution/history; the active font-generation script currently uses Cairo.
 
-ArduinoJson (MIT). Inter font (SIL Open Font License 1.1), converted to LVGL fonts in src/fonts/.
+## Libraries
+LVGL (MIT), LovyanGFX (FreeBSD), NimBLE-Arduino (Apache-2.0), Arduino-ESP32 (LGPL-2.1), ArduinoJson (MIT).
