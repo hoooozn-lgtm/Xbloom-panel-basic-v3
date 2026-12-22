@@ -2773,31 +2773,79 @@ namespace ui {
 const char *translate(const char *text) { return tr(text); }
 bool is_arabic() { return ui_language == 1; }
 
-// Startup diagnostic: separate UTF-8 decoding from font glyph coverage.
-// A glyph is counted as present only when the selected font itself resolves it,
-// not when it silently falls through to the Latin fallback.
+// Startup diagnostic: verify the glyphs LVGL 9.1 actually emits after Arabic shaping.
+// A glyph counts only when Cairo itself resolves it, not when the Latin fallback does.
+static uint32_t diagnostic_utf8_next(const char *s, size_t &i) {
+  const uint8_t a = (uint8_t)s[i++];
+  if (a < 0x80) return a;
+  if ((a & 0xE0) == 0xC0) return ((uint32_t)(a & 0x1F) << 6) | ((uint8_t)s[i++] & 0x3F);
+  if ((a & 0xF0) == 0xE0) {
+    const uint32_t b = (uint8_t)s[i++], c = (uint8_t)s[i++];
+    return ((uint32_t)(a & 0x0F) << 12) | ((b & 0x3F) << 6) | (c & 0x3F);
+  }
+  if ((a & 0xF8) == 0xF0) {
+    const uint32_t b = (uint8_t)s[i++], c = (uint8_t)s[i++], d = (uint8_t)s[i++];
+    return ((uint32_t)(a & 0x07) << 18) | ((b & 0x3F) << 12) | ((c & 0x3F) << 6) | (d & 0x3F);
+  }
+  return 0xFFFD;
+}
+
+static bool font_owns_glyph(const lv_font_t *font, uint32_t cp) {
+  lv_font_glyph_dsc_t dsc = {};
+  return lv_font_get_glyph_dsc(font, &dsc, cp, 0) && dsc.resolved_font == font;
+}
+
 static void log_arabic_text_diagnostics() {
   const char *sample = "العربية";
   uint32_t first = 0, second = 0, offset = 0;
   _lv_text_encoded_letter_next_2(sample, &first, &second, &offset);
-  Serial.printf("[arabic-test] utf8 first=U+%04lX second=U+%04lX bytes=%u expected=U+0627,U+0644\n",
+  Serial.printf("[arabic-test] utf8 first=U+%04lX second=U+%04lX bytes=%u expected=U+0627,U+0644\\n",
                 (unsigned long)first, (unsigned long)second, (unsigned)strlen(sample));
 
-  const lv_font_t *fonts[] = {
-    &lv_font_dejavu_16_persian_hebrew,
-    &cairo_ar_16,
+  static const uint16_t presentation_ranges[][2] = {
+    {0xFE84,0xFE84},{0xFE86,0xFE86},{0xFE88,0xFE88},{0xFE8A,0xFE8C},
+    {0xFE8E,0xFE8E},{0xFE90,0xFE92},{0xFE94,0xFE98},{0xFE9A,0xFE9C},
+    {0xFE9E,0xFEA0},{0xFEA2,0xFEA4},{0xFEA6,0xFEA8},{0xFEAA,0xFEAA},
+    {0xFEAC,0xFEAC},{0xFEAE,0xFEAE},{0xFEB0,0xFEB0},{0xFEB2,0xFEB4},
+    {0xFEB6,0xFEB8},{0xFEBA,0xFEBC},{0xFEBE,0xFEC0},{0xFEC2,0xFEC4},
+    {0xFEC6,0xFEC8},{0xFECA,0xFECC},{0xFECE,0xFED0},{0xFED2,0xFED4},
+    {0xFED6,0xFED8},{0xFEDA,0xFEDC},{0xFEDE,0xFEE0},{0xFEE2,0xFEE4},
+    {0xFEE6,0xFEE8},{0xFEEA,0xFEEC},{0xFEEE,0xFEEE},{0xFEF0,0xFEF0},
+    {0xFEF2,0xFEF4},{0xFEF5,0xFEFC}
   };
-  const char *names[] = {"dejavu16", "cairo16"};
-  const uint32_t forms[] = {0xFE8D, 0xFE8E, 0xFEFB, 0xFEFC};
-  for (size_t f = 0; f < 2; ++f) {
-    Serial.printf("[arabic-test] %s", names[f]);
-    for (uint32_t cp : forms) {
-      lv_font_glyph_dsc_t dsc = {};
-      const bool found = lv_font_get_glyph_dsc(fonts[f], &dsc, cp, 0);
-      const bool own = found && dsc.resolved_font == fonts[f];
-      Serial.printf(" U+%04lX=%s", (unsigned long)cp, own ? "OWN" : "MISSING/FALLBACK");
+
+  uint32_t total = 0, missing = 0;
+  auto check = [&](uint32_t cp) {
+    ++total;
+    if (!font_owns_glyph(&cairo_ar_16, cp)) {
+      ++missing;
+      Serial.printf("[arabic-test] Cairo missing U+%04lX\\n", (unsigned long)cp);
     }
-    Serial.println();
+  };
+  for (uint32_t cp = 0x0621; cp <= 0x0652; ++cp) check(cp);
+  for (uint32_t cp = 0x0660; cp <= 0x0669; ++cp) check(cp);
+  for (uint32_t cp : {0x060C, 0x061B, 0x061F}) check(cp);
+  for (const auto &range : presentation_ranges)
+    for (uint32_t cp = range[0]; cp <= range[1]; ++cp) check(cp);
+  Serial.printf("[arabic-test] Cairo coverage %lu/%lu; missing=%lu\\n",
+                (unsigned long)(total - missing), (unsigned long)total, (unsigned long)missing);
+
+  const char *samples[] = {"العربية", "الإعدادات", "الوصفات", "تسجيل الدخول"};
+  for (const char *text : samples) {
+    lv_obj_t *probe = lv_label_create(lv_layer_top());
+    lv_obj_set_style_text_font(probe, &cairo_ar_16, 0);
+    lv_label_set_text(probe, text);
+    const char *shaped = lv_label_get_text(probe);
+    size_t i = 0;
+    uint32_t own = 0, count = 0;
+    while (shaped[i]) {
+      const uint32_t cp = diagnostic_utf8_next(shaped, i);
+      if (font_owns_glyph(&cairo_ar_16, cp)) ++own;
+      ++count;
+    }
+    Serial.printf("[arabic-test] shaped sample own=%lu/%lu\\n",
+                  (unsigned long)own, (unsigned long)count);
+    lv_obj_delete(probe);
   }
 }
 
