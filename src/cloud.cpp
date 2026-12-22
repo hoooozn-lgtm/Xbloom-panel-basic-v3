@@ -47,7 +47,7 @@ bool g_sync_after_wifi = true;
 
 struct StateLock {
   bool held = false;
-  StateLock() { if (state_mtx) held = xSemaphoreTake(state_mtx, pdMS_TO_TICKS(100)) == pdTRUE; }
+  StateLock() { if (state_mtx) held = xSemaphoreTake(state_mtx, portMAX_DELAY) == pdTRUE; }
   ~StateLock() { if (held) xSemaphoreGive(state_mtx); }
 };
 
