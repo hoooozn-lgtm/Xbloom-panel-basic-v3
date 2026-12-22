@@ -180,7 +180,7 @@ void begin() {
   g_pref_night = prefs.getBool("night", false);
   g_pref_sleep = prefs.getInt("sleep", 3);
   g_pref_ccolor = prefs.getInt("ccolor", 0);
-  g_pref_brightness = std::max(10, std::min(100, prefs.getInt("brightness", 75)));
+  g_pref_brightness = std::max(25, std::min(100, prefs.getInt("brightness", 75)));
   String s = prefs.getString("ssid", ""), p = prefs.getString("pass", "");
   strlcpy(g_ssid, s.c_str(), sizeof g_ssid);
   strlcpy(g_pass, p.c_str(), sizeof g_pass);
@@ -269,7 +269,7 @@ int pref_clock_color() { return g_pref_ccolor; }
 void set_pref_clock_color(int c) { Lock l; g_pref_ccolor = c; if (!prefs.putInt("ccolor", c)) Serial.println("[wifi] failed to save clock colour preference"); }
 int pref_brightness() { return g_pref_brightness; }
 void set_pref_brightness(int percent) {
-  const int value = std::max(10, std::min(100, percent));
+  const int value = std::max(25, std::min(100, percent));
   Lock l;
   g_pref_brightness = value;
   if (!prefs.putInt("brightness", value)) Serial.println("[wifi] failed to save backlight brightness");
