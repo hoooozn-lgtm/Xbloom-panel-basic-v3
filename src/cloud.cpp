@@ -8,6 +8,7 @@
 #include <esp_random.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
+#include <freertos/semphr.h>
 #include <string.h>
 
 #include <string>
@@ -31,6 +32,7 @@ struct Job {
 };
 
 QueueHandle_t q_jobs, q_events;
+SemaphoreHandle_t state_mtx = nullptr;
 bool g_ready = false;
 Preferences prefs;
 volatile cloud::Acct g_state = cloud::Acct::SignedOut;
@@ -42,6 +44,12 @@ char g_token[2048] = "";
 long long g_member = 0;
 uint32_t g_last_sync_ms = 0;
 bool g_sync_after_wifi = true;
+
+struct StateLock {
+  bool held = false;
+  StateLock() { if (state_mtx) held = xSemaphoreTake(state_mtx, pdMS_TO_TICKS(100)) == pdTRUE; }
+  ~StateLock() { if (held) xSemaphoreGive(state_mtx); }
+};
 
 void emit(cloud::Event &e) {
   if (!q_events || xQueueSend(q_events, &e, pdMS_TO_TICKS(100)) != pdTRUE) {
@@ -56,7 +64,7 @@ void emit_simple(cloud::Ev t, const char *msg = "", uint32_t uid = 0, const char
   strlcpy(e.msg, msg, sizeof e.msg);
   emit(e);
 }
-void set_msg(const char *m) { strlcpy(g_msg, m, sizeof g_msg); }
+void set_msg(const char *m) { StateLock lock; strlcpy(g_msg, m ? m : "", sizeof g_msg); }
 
 // ---- transport -------------------------------------------------------------------
 int rng(void *, unsigned char *out, size_t n) {
@@ -342,7 +350,10 @@ void task(void *) {
       case JobType::SignIn: {
         std::string err;
         if (login(j.a, j.b, err)) {
-          strlcpy(g_email, j.a, sizeof g_email);
+          {
+            StateLock lock;
+            strlcpy(g_email, j.a, sizeof g_email);
+          }
           strlcpy(g_pass, j.b, sizeof g_pass);
           prefs.putString("email", g_email);
           prefs.putString("pass", g_pass);
@@ -359,7 +370,11 @@ void task(void *) {
       }
       case JobType::SignOut:
         prefs.clear();
-        g_email[0] = g_pass[0] = g_token[0] = 0;
+        {
+          StateLock lock;
+          g_email[0] = 0;
+        }
+        g_pass[0] = g_token[0] = 0;
         g_member = 0;
         g_last_sync = 0;
         g_state = cloud::Acct::SignedOut;
@@ -397,7 +412,21 @@ void begin() {
     q_jobs = q_events = nullptr;
     return;
   }
-  prefs.begin("acct", false);
+  state_mtx = xSemaphoreCreateMutex();
+  if (!state_mtx) {
+    Serial.println("[cloud] state mutex allocation failed; cloud features disabled");
+    vQueueDelete(q_jobs); vQueueDelete(q_events);
+    q_jobs = q_events = nullptr;
+    return;
+  }
+  if (!prefs.begin("acct", false)) {
+    Serial.println("[cloud] preferences initialization failed; cloud features disabled");
+    vSemaphoreDelete(state_mtx);
+    state_mtx = nullptr;
+    vQueueDelete(q_jobs); vQueueDelete(q_events);
+    q_jobs = q_events = nullptr;
+    return;
+  }
   strlcpy(g_email, prefs.getString("email", "").c_str(), sizeof g_email);
   strlcpy(g_pass, prefs.getString("pass", "").c_str(), sizeof g_pass);
   strlcpy(g_token, prefs.getString("tok", "").c_str(), sizeof g_token);
@@ -410,6 +439,8 @@ void begin() {
   if (xTaskCreatePinnedToCore(task, "cloud", 12288, nullptr, 1, nullptr, 0) != pdPASS) {
     Serial.println("[cloud] task creation failed; cloud features disabled");
     prefs.end();
+    vSemaphoreDelete(state_mtx);
+    state_mtx = nullptr;
     vQueueDelete(q_jobs); vQueueDelete(q_events);
     q_jobs = q_events = nullptr;
     return;
@@ -418,8 +449,18 @@ void begin() {
 }
 
 Acct state() { return g_state; }
-const char *email() { return g_email; }
-const char *message() { return g_msg; }
+const char *email() {
+  static char snapshot[sizeof g_email];
+  StateLock lock;
+  strlcpy(snapshot, g_email, sizeof snapshot);
+  return snapshot;
+}
+const char *message() {
+  static char snapshot[sizeof g_msg];
+  StateLock lock;
+  strlcpy(snapshot, g_msg, sizeof snapshot);
+  return snapshot;
+}
 bool busy() { return g_busy; }
 time_t last_sync() { return g_last_sync; }
 
