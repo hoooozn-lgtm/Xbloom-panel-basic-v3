@@ -456,8 +456,6 @@ void recipe_line(const xb::Recipe &r, char *buf, size_t n) {
   else
     snprintf(buf, n, "1:%g-%.0fml   |   %gg   |   %d Pours", ratio_of(r), r.total_water(), r.dose_g, r.n_pours);
 }
-  snprintf(buf, n, "1:%g-%.0fml   |   %gg   |   %d Pours", ratio_of(r), r.total_water(), r.dose_g, r.n_pours);
-}
 
 // Pastel recipe tile: label top-left, cup bottom-left, big pour count bleeding
 // off the bottom-right corner (like the app).
