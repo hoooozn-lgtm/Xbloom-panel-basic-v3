@@ -2792,3 +2792,81 @@ void tick() {
     fmt_time(buf, sizeof buf, sw_elapsed + (sw_running ? millis() - sw_start : 0));
     set_text(sc_timer, buf);
     if (lv_screen_active() == scr_detail && active == cur) refresh_detail();
+    update_brew_scene();
+    refresh_net();
+    const cloud::Acct as = cloud::state();
+    set_text(st_acc_val, as == cloud::Acct::SignedIn    ? cloud::email()
+                                  : as == cloud::Acct::SigningIn ? "Signing in..."
+                                                                 : "Not signed in");
+    if (lv_screen_active() == scr_account) refresh_account();
+    // a manual pour stops by itself at its volume; reset the button after it should have finished
+    if (pouring && millis() - pour_start_ms > (uint32_t)((b_volume / b_flow + 8) * 1000)) {
+      pouring = false;
+      set_text(br_play_icon, LV_SYMBOL_PLAY);
+    }
+  }
+}
+
+// Idle power management is handled by main.cpp. Do not change application
+// navigation merely because the user pauses; keep the current page open.
+
+bool busy() {
+  return flow != Flow::Idle || grinding || pouring || sw_running || net::update_state() == net::Upd::Receiving;
+}
+
+void show_clock(bool on) {
+  if (on) {
+    refresh_clock();
+    lv_obj_move_foreground(clock_layer);
+  }
+  show(clock_layer, on);
+}
+
+bool take_wake() {
+  const bool w = wake_req;
+  wake_req = false;
+  return w;
+}
+
+#ifdef UI_SIM
+// Desktop preview only: jump straight to a screen.
+void sim_show(int which, int recipe) {
+  switch (which) {
+    case 0: lv_screen_load(scr_home); set_tab(0); break;
+    case 1: lv_screen_load(scr_home); set_tab(1); break;
+    case 2: open_recipe(lib[recipe].uid, Anim::None); break;
+    case 3: open_recipe(lib[recipe].uid, Anim::None); active = lib[recipe].uid; flow = Flow::Brewing; water_ml = 95; weight_g = 88.4f;
+            brew_start_ms = millis() - 74000; refresh_detail(); break;
+    case 4: lv_screen_load(scr_grinder); break;
+    case 5: lv_screen_load(scr_brewer); break;
+    case 6: lv_screen_load(scr_scale); break;
+    case 7: show(modal, true); break;
+    case 8: show(modal, false); break;
+    case 9: lv_screen_load(scr_home); set_tab(2); break;
+    case 10: open_wifi(); break;
+    case 11: open_password("Home Wi-Fi"); break;
+    case 12: open_update(); break;
+    case 13: show_clock(true); break;
+    case 14: show_clock(false); break;
+    case 15: open_editor(lib[recipe].uid); break;
+    case 16: lv_screen_load(scr_home); set_tab(2); open_account(); break;
+    case 17: lv_screen_load(scr_home); set_tab(1); set_seg(1); break;
+    case 18: lv_screen_load(scr_home); set_tab(1); set_seg(0); break;
+    case 19: confirm("Delete recipe?", "It will also be deleted from your xBloom account.", "Delete", nullptr); break;
+    case 20: show(cf_layer, false); break;
+    case 21: {  // brew start animation over the brewing screen
+      open_recipe(lib[recipe].uid, Anim::None); active = lib[recipe].uid; flow = Flow::Brewing;
+      water_ml = 0; weight_g = 0; brew_start_ms = millis(); intro_for = 0; refresh_detail(); brew_started(); break;
+    }
+    case 26: brew_ended(); break;
+    case 27: lv_screen_load(scr_home); set_tab(2); lv_dropdown_open(st_sleep_dd); break;
+    case 22: dotfx::finish_play(lib[recipe].r.name, 141.3f, 220, 181000); break;
+    case 23: clock_color = dotfx::WHITE; show_clock(true); break;
+    case 24: clock_color = dotfx::BLUE; show_clock(true); break;
+    case 25: open_recipe(lib[recipe].uid, Anim::None); active = lib[recipe].uid; flow = Flow::Brewing;
+             water_ml = 220000 / 1000.0f; weight_g = 141.3f; brew_start_ms = millis() - 181000; refresh_detail(); break;
+  }
+}
+#endif
+
+}  // namespace ui
