@@ -2777,7 +2777,7 @@ bool is_arabic() { return ui_language == 1; }
 // A glyph is counted as present only when the selected font itself resolves it,
 // not when it silently falls through to the Latin fallback.
 static void log_arabic_text_diagnostics() {
-  const char *sample = u8"العربية";
+  const char *sample = "العربية";
   uint32_t first = 0, second = 0, offset = 0;
   _lv_text_encoded_letter_next_2(sample, &first, &second, &offset);
   Serial.printf("[arabic-test] utf8 first=U+%04lX second=U+%04lX bytes=%u expected=U+0627,U+0644\n",
