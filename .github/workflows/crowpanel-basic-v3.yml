@@ -5,6 +5,7 @@ on:
     branches:
       - fix/crowpanel-touch-navigation
       - dev/crowpanel-basic-v3-stabilization
+      - feature/bilingual-ar-en
   pull_request:
     branches:
       - main
