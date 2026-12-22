@@ -199,7 +199,7 @@ static void bring_up_display() {
     abort();
   }
   esp_lcd_rgb_panel_config_t cfg = {};
-  cfg.clk_src = LCD_CLK_SRC_DEFAULT;
+  cfg.clk_src = LCD_CLK_SRC_PLL160M;
   // Match Elecrow's official Basic V3.0 factory timing exactly.
   // PSRAM XIP and the 64-byte cache line are enabled for bounce-buffer stability.
   cfg.timings.pclk_hz = 15000000;
