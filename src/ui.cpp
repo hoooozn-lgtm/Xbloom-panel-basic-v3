@@ -8,6 +8,7 @@
 
 #include <Arduino.h>
 #include <algorithm>
+#include <utility>
 #include <lvgl.h>
 #include <Preferences.h>
 #include <math.h>
@@ -214,13 +215,14 @@ void set_text(lv_obj_t *l, const char *t) {
   lv_label_set_text(l, translated ? translated : "");
   if (has_arabic_text(translated)) {
     const lv_font_t *current_font = lv_obj_get_style_text_font(l, LV_PART_MAIN);
-    const int line_height = current_font ? lv_font_get_line_height(current_font) : 20;
-    const lv_font_t *arabic_font = line_height <= 18 ? &font_cairo_notoarabic_16 :
-                                   line_height <= 22 ? &font_cairo_notoarabic_20 : &font_cairo_notoarabic_26;
     auto it = std::find_if(arabic_font_restore.begin(), arabic_font_restore.end(),
                            [l](const auto &entry) { return entry.first == l; });
+    const lv_font_t *base_font = it == arabic_font_restore.end() ? current_font : it->second;
+    const int line_height = base_font ? lv_font_get_line_height(base_font) : 20;
+    const lv_font_t *arabic_font = line_height <= 18 ? &font_cairo_notoarabic_16 :
+                                   line_height <= 22 ? &font_cairo_notoarabic_20 : &font_cairo_notoarabic_26;
     if (it == arabic_font_restore.end()) {
-      arabic_font_restore.push_back({l, current_font});
+      arabic_font_restore.push_back({l, base_font});
       lv_obj_add_event_cb(l, [](lv_event_t *e) {
         lv_obj_t *obj = lv_event_get_target(e);
         arabic_font_restore.erase(
@@ -1140,10 +1142,12 @@ void set_keyboard_language(bool arabic) {
   arabic = arabic && te_allow_arabic;
   te_input_arabic = arabic;
   if (arabic) {
+    // Select the mode first, then apply our custom map so set_mode cannot
+    // replace it with LVGL's stock Arabic layout.
+    lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC);
     lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC,
                         arabic_keyboard_map, arabic_keyboard_ctrl_map);
     arabic_keyboard_map_applied = true;
-    lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC);
     lv_obj_set_style_text_font(te_keyboard, &font_cairo_notoarabic_20, LV_PART_ITEMS);
   } else {
     lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
