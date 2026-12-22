@@ -1,4 +1,5 @@
 #include "dotfx.h"
+#include "ui.h"
 
 #include <Arduino.h>
 #include <math.h>
@@ -474,12 +475,12 @@ void build_brew() {
   const char *caps[2] = {"Scale", "Time"};
   for (int i = 0; i < 2; ++i) {
     bs_cap[i] = label(bs_layer, &inter_16, 0x8E8E93);
-    lv_label_set_text(bs_cap[i], caps[i]);
+    lv_label_set_text(bs_cap[i], ui::translate(caps[i]));
     lv_obj_set_pos(bs_cap[i], X + i * 170, 262);
     bs_stat[i][0] = label(bs_layer, &inter_34b, 0xFFFFFF);
     bs_stat[i][1] = label(bs_layer, &inter_16, 0x9A9AA0);
   }
-  bs_pause = brew_btn(bs_layer, X, 370, 230, 70, 0xF2F2F2, &bs_pause_icon, &bs_pause_lbl, LV_SYMBOL_PAUSE, "PAUSE",
+  bs_pause = brew_btn(bs_layer, X, 370, 230, 70, 0xF2F2F2, &bs_pause_icon, &bs_pause_lbl, LV_SYMBOL_PAUSE, ui::translate("PAUSE"),
                       0x000000, [](lv_event_t *) { if (bs_on_pause) bs_on_pause(); });
   bs_stop = brew_btn(bs_layer, X + 246, 370, 70, 70, 0x000000, nullptr, nullptr, LV_SYMBOL_STOP, nullptr, 0xF2F2F2,
                      [](lv_event_t *) { if (bs_on_stop) bs_on_stop(); });
@@ -537,7 +538,7 @@ void finish_play(const char *name, float grams, float ml, uint32_t ms) {
   in_on = false;
   lv_obj_add_flag(in_layer, LV_OBJ_FLAG_HIDDEN);
   brew_hide();
-  lv_label_set_text(fn_title, "Enjoy");
+  lv_label_set_text(fn_title, ui::translate("Enjoy"));
   lv_label_set_text(fn_name, name);
   lv_obj_align(fn_title, LV_ALIGN_TOP_MID, 0, 290);
   lv_obj_align(fn_name, LV_ALIGN_TOP_MID, 0, 336);
@@ -581,7 +582,7 @@ void brew_show(const char *name, void (*on_pause)(), void (*on_stop)()) {
 void brew_update(const BrewView &v) {
   if (!bs_on) return;
   bs_v = v;
-  lv_label_set_text(bs_title, v.paused ? "Paused" : v.pour_title);
+  lv_label_set_text(bs_title, v.paused ? ui::translate("Paused") : v.pour_title);
   lv_label_set_text(bs_sub, v.pour_sub);
   char b[24];
   snprintf(b, sizeof b, "%.0f", v.water_ml);
@@ -596,7 +597,7 @@ void brew_update(const BrewView &v) {
   lv_label_set_text(bs_stat[1][0], b);
   lv_label_set_text(bs_stat[1][1], "min");
   for (int i = 0; i < 2; ++i) place_pair(bs_stat[i][0], bs_stat[i][1], 440 + i * 170, 326);
-  lv_label_set_text(bs_pause_lbl, v.paused ? "RESUME" : "PAUSE");
+  lv_label_set_text(bs_pause_lbl, ui::translate(v.paused ? "RESUME" : "PAUSE"));
   lv_label_set_text(bs_pause_icon, v.paused ? LV_SYMBOL_PLAY : LV_SYMBOL_PAUSE);
 }
 
