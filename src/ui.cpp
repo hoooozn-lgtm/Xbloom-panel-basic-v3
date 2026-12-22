@@ -21,9 +21,9 @@
 #include "ui_theme.h"
 #include "dotfx.h"
 
-LV_FONT_DECLARE(cairo_dejavu_16);
-LV_FONT_DECLARE(cairo_dejavu_20);
-LV_FONT_DECLARE(cairo_dejavu_26);
+LV_FONT_DECLARE(font_cairo_dejavu_16);
+LV_FONT_DECLARE(font_cairo_dejavu_20);
+LV_FONT_DECLARE(font_cairo_dejavu_26);
 
 using th::hex;
 using namespace th;
@@ -212,8 +212,8 @@ void set_text(lv_obj_t *l, const char *t) {
   if (has_arabic_text(translated)) {
     const lv_font_t *current_font = lv_obj_get_style_text_font(l, LV_PART_MAIN);
     const int line_height = current_font ? lv_font_get_line_height(current_font) : 20;
-    const lv_font_t *arabic_font = line_height <= 18 ? &cairo_dejavu_16 :
-                                   line_height <= 22 ? &cairo_dejavu_20 : &cairo_dejavu_26;
+    const lv_font_t *arabic_font = line_height <= 18 ? &font_cairo_dejavu_16 :
+                                   line_height <= 22 ? &font_cairo_dejavu_20 : &font_cairo_dejavu_26;
     lv_obj_set_style_text_font(l, arabic_font, LV_PART_MAIN);
     lv_obj_set_style_base_dir(l, LV_BASE_DIR_RTL, LV_PART_MAIN);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
