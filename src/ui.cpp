@@ -1104,7 +1104,7 @@ bool arabic_keyboard_map_applied = false;
 void update_text_entry_direction(bool arabic) {
   lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(pw_ta, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
-  lv_obj_set_style_text_font(pw_ta, arabic ? &cairo_dejavu_20 : &inter_20, 0);
+  lv_obj_set_style_text_font(pw_ta, arabic ? &font_cairo_dejavu_20 : &inter_20, 0);
 }
 void set_keyboard_language(bool arabic) {
   if (!te_keyboard || !pw_ta) return;
@@ -1115,7 +1115,7 @@ void set_keyboard_language(bool arabic) {
                         arabic_keyboard_map, arabic_keyboard_ctrl_map);
     arabic_keyboard_map_applied = true;
     lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC);
-    lv_obj_set_style_text_font(te_keyboard, &cairo_dejavu_20, LV_PART_ITEMS);
+    lv_obj_set_style_text_font(te_keyboard, &font_cairo_dejavu_20, LV_PART_ITEMS);
   } else {
     lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
     lv_obj_set_style_text_font(te_keyboard, &inter_20, LV_PART_ITEMS);
