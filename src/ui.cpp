@@ -30,6 +30,9 @@ using namespace th;
 
 namespace {
 
+int ui_language = 0;
+lv_obj_t *language_dd = nullptr;
+
 const char *tr(const char *s) {
   if (!s || ui_language == 0) return s;
   struct Pair { const char *en; const char *ar; };
@@ -111,8 +114,6 @@ const char *tr(const char *s) {
 
 
 // UI language: 0 = English, 1 = Arabic. Stored independently from network settings.
-int ui_language = 0;
-lv_obj_t *language_dd = nullptr;
 void load_language() {
   Preferences p;
   if (p.begin("panel_ui", true)) {
