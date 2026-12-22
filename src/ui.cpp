@@ -801,6 +801,8 @@ void open_wifi(lv_event_t * = nullptr);
 void open_update(lv_event_t * = nullptr);
 void back_to_settings(lv_event_t *) { load(scr_home, Anim::PopRight); }
 
+void build_home_screen();
+
 void build_settings_page(lv_obj_t *page) {
   lv_obj_t *t = text(page, "Settings", &inter_34b, hex(TEXT));
   lv_obj_set_pos(t, M, SB + 2);
