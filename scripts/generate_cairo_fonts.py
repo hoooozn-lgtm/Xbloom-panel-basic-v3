@@ -74,6 +74,17 @@ with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
             fallback = FALLBACKS[name]
             if ".fallback = NULL" not in generated:
                 raise SystemExit(f"{name}: generated LVGL font has no expected fallback field")
+            include = '#include "lvgl.h"'
+            declarations = (
+                include + "\nextern const lv_font_t inter_16;\n"
+                "extern const lv_font_t inter_20;\n"
+                "extern const lv_font_t inter_20b;\n"
+                "extern const lv_font_t inter_26b;\n"
+                "extern const lv_font_t inter_34b;\n"
+            )
+            if include not in generated:
+                raise SystemExit(f"{name}: generated font is missing lvgl.h include")
+            generated = generated.replace(include, declarations, 1)
             generated = generated.replace(
                 ".fallback = NULL", f".fallback = &{fallback}", 1
             )
