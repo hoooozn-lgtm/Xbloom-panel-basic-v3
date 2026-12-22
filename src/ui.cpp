@@ -224,7 +224,7 @@ void set_text(lv_obj_t *l, const char *t) {
     if (it == arabic_font_restore.end()) {
       arabic_font_restore.push_back({l, base_font});
       lv_obj_add_event_cb(l, [](lv_event_t *e) {
-        lv_obj_t *obj = lv_event_get_target(e);
+        lv_obj_t *obj = (lv_obj_t *)lv_event_get_target(e);
         arabic_font_restore.erase(
             std::remove_if(arabic_font_restore.begin(), arabic_font_restore.end(),
                            [obj](const auto &entry) { return entry.first == obj; }),
