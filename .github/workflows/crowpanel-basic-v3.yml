@@ -6,6 +6,7 @@ on:
       - fix/crowpanel-touch-navigation
       - dev/crowpanel-basic-v3-stabilization
       - feature/backlight-i18n-google-auth
+      - fix/production-stability-arabic
   pull_request:
     branches:
       - main
