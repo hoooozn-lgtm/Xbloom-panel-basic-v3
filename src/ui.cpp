@@ -83,7 +83,14 @@ const char *tr(const char *s) {
     {"Connected", "متصل"}, {"Searching", "جارٍ البحث"}, {"Starting", "جارٍ البدء"},
     {"Your coffee", "قهوتك"}, {"Command failed", "فشل تنفيذ الأمر"},
     {"Restart the panel to apply Arabic.", "أعد تشغيل الشاشة لتطبيق العربية."},
-    {"Restart the panel to apply English.", "أعد تشغيل الشاشة لتطبيق الإنجليزية."}
+    {"Restart the panel to apply English.", "أعد تشغيل الشاشة لتطبيق الإنجليزية."},
+    {"Connect to Wi-Fi first (Settings > Wi-Fi)", "اتصل بشبكة واي فاي أولاً من الإعدادات."},
+    {"Saved on the panel. Sign in to save it to your account too.", "حُفظت على الشاشة. سجّل الدخول لحفظها في حسابك أيضاً."},
+    {"Scanning...", "جارٍ الفحص..."},
+    {"Sign in with your xBloom app email and password to bring your recipes to the panel. ", "سجّل الدخول ببريدك وكلمة مرور تطبيق xBloom لنقل وصفاتك إلى الشاشة."},
+    {"The panel saves your password so it can sign in again by itself.", "تحفظ الشاشة كلمة المرور لتسجيل الدخول تلقائياً لاحقاً."},
+    {"The recipe is loaded on the machine.\\nPut your cup on the scale, then start.", "تم تحميل الوصفة على الماكينة.\\nضع كوبك على الميزان ثم ابدأ."},
+    {"POURS", "الدفعات"}, {"START", "ابدأ"}
   };
   for (const auto &p : words) if (strcmp(s, p.en) == 0) return p.ar;
   return s;
