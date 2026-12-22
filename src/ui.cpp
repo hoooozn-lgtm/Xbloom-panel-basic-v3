@@ -2934,7 +2934,7 @@ void tick() {
 // navigation merely because the user pauses; keep the current page open.
 
 bool busy() {
-  return flow != Flow::Idle || grinding || pouring || sw_running || net::update_state() == net::Upd::Receiving;
+  return flow != Flow::Idle || grinding || pouring || sw_running;
 }
 
 void show_clock(bool on) {
