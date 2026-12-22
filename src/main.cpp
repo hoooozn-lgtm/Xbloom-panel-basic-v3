@@ -50,6 +50,7 @@ static SemaphoreHandle_t vsync_sem = nullptr;
 static volatile uint32_t display_vsync_count = 0;
 static volatile uint32_t display_flush_timeouts = 0;
 static volatile uint32_t display_flush_errors = 0;
+static uint32_t display_restart_requests = 0;
 
 static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
   ++display_vsync_count;
@@ -329,13 +330,29 @@ void loop() {
   // are counted instead of being silently ignored.
   static uint32_t last_display_diag_ms = 0;
   static uint32_t last_vsync_count = 0;
+  static uint32_t last_timeouts = 0, last_errors = 0, last_restart_ms = 0;
   if (millis() - last_display_diag_ms >= 5000) {
     last_display_diag_ms = millis();
     const uint32_t current_vsync = display_vsync_count;
-    Serial.printf("[display] vsync/5s=%lu flush-timeouts=%lu switch-errors=%lu\n",
-                  (unsigned long)(current_vsync - last_vsync_count),
-                  (unsigned long)display_flush_timeouts,
-                  (unsigned long)display_flush_errors);
+    const uint32_t frames = current_vsync - last_vsync_count;
+    const uint32_t timeouts = display_flush_timeouts;
+    const uint32_t errors = display_flush_errors;
+    const bool unhealthy = frames < 150 || timeouts > last_timeouts || errors > last_errors;
+    if (unhealthy) {
+      Serial.println("[display] WARNING: RGB synchronization needs investigation");
+      if (rgb_panel && millis() - last_restart_ms >= 15000) {
+        const esp_err_t restart_err = esp_lcd_rgb_panel_restart(rgb_panel);
+        last_restart_ms = millis();
+        if (restart_err == ESP_OK) ++display_restart_requests;
+        Serial.printf("[display] recovery request=%lu result=%s\n",
+                      (unsigned long)display_restart_requests, esp_err_to_name(restart_err));
+      }
+    }
+    Serial.printf("[display] vsync/5s=%lu flush-timeouts=%lu switch-errors=%lu restarts=%lu\n",
+                  (unsigned long)frames, (unsigned long)timeouts,
+                  (unsigned long)errors, (unsigned long)display_restart_requests);
+    last_timeouts = timeouts;
+    last_errors = errors;
     last_vsync_count = current_vsync;
   }
 
