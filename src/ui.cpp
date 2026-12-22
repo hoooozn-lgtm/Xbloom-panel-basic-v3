@@ -1972,20 +1972,24 @@ void step_library_list_build() {
       lv_obj_set_user_data(row, (void *)(uintptr_t)p.uid);
       on_click(row, on_recipe_tile);
       pressable(row);
-      recipe_tile(row, 0, (ROW_H - TILE) / 2, TILE, TILE, p, false);
+      const bool rtl = ui_language == 1;
+      const int row_w = W - 2 * M;
+      recipe_tile(row, rtl ? row_w - TILE : 0, (ROW_H - TILE) / 2, TILE, TILE, p, false);
       lv_obj_t *n = text(row, p.r.name, &inter_20b, hex(TEXT));
       lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
-      lv_obj_set_width(n, W - 2 * M - TILE - 80);
-      lv_obj_set_pos(n, TILE + 20, 18);
+      lv_obj_set_width(n, row_w - TILE - 80);
+      lv_obj_set_pos(n, rtl ? 16 : TILE + 20, 18);
+      if (rtl) lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_RIGHT, 0);
       char buf[64];
       recipe_line(p.r, buf, sizeof buf);
       lv_obj_t *sub = text(row, buf, &inter_16, hex(MUTED));
-      lv_obj_set_pos(sub, TILE + 20, 48);
-      lv_obj_t *chev = text(row, LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
-      lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -4, 0);
+      lv_obj_set_pos(sub, rtl ? 16 : TILE + 20, 48);
+      if (rtl) lv_obj_set_style_text_align(sub, LV_TEXT_ALIGN_RIGHT, 0);
+      lv_obj_t *chev = text(row, rtl ? LV_SYMBOL_LEFT : LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
+      lv_obj_align(chev, rtl ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID, rtl ? 4 : -4, 0);
       if (p.dirty && p.kind != KIND_SEED && cloud::state() == cloud::Acct::SignedIn) {
         lv_obj_t *d = text(row, "Not saved to account", &inter_14, hex(0xE0A458));
-        lv_obj_align(d, LV_ALIGN_RIGHT_MID, -28, 0);
+        lv_obj_align(d, rtl ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID, rtl ? 24 : -28, 0);
       }
       list_build_y += ROW_H + 8;
       list_build_any = true;
@@ -2395,7 +2399,10 @@ void refresh_account() {
     const time_t ls = cloud::last_sync();
     if (ls && localtime_r(&ls, &t)) {
       int h = t.tm_hour % 12;
-      snprintf(when, sizeof when, "at %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
+      if (ui_language == 1)
+        snprintf(when, sizeof when, "%d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "صباحاً" : "مساءً");
+      else
+        snprintf(when, sizeof when, "at %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
     }
     if (ui_language == 1)
       snprintf(buf, sizeof buf, "%d أنشأتها  |  %d مشتركة\\nآخر مزامنة %s%s", mine, shared, when,
