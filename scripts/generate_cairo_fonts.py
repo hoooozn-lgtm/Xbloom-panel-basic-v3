@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate compact Noto Sans Arabic Arabic LVGL fonts; Latin glyphs fall back to Inter."""
+"""Generate compact Noto Sans Arabic LVGL fonts; Latin glyphs fall back to Inter."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -11,7 +11,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (
     "https://raw.githubusercontent.com/google/fonts/e5ee31305efa101c2cae65f44d9642df2c8f0b4d/"
-    "ofl/cairo/Noto Sans Arabic%5Bslnt%2Cwght%5D.ttf"
+    "ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf"
 )
 
 # Keep Arabic core letters, Arabic-Indic digits, punctuation, vowel marks,
@@ -62,13 +62,13 @@ REQUIRED = (
     | PRESENTATION_FORMS
 )
 
-with tempfile.TemporaryDirectory(prefix="cairo-ar-lvgl-") as tmp:
+with tempfile.TemporaryDirectory(prefix="noto-ar-lvgl-") as tmp:
     tmp = Path(tmp)
-    variable = tmp / "Noto Sans Arabic-variable.ttf"
+    variable = tmp / "NotoSansArabic-variable.ttf"
     urllib.request.urlretrieve(SOURCE, variable)
 
     for weight, suffix in ((400, ""), (700, "b")):
-        instance = tmp / f"Noto Sans Arabic-{weight}.ttf"
+        instance = tmp / f"NotoSansArabic-{weight}.ttf"
         font = TTFont(variable)
         instantiateVariableFont(font, {"wght": weight, "wdth": 100}, inplace=True)
         cmap = set().union(*(table.cmap.keys() for table in font["cmap"].tables))
