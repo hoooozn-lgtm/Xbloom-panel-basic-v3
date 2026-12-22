@@ -76,18 +76,31 @@ jobs:
               raise SystemExit("Required firmware image or partition table is missing")
 
           rows = list(csv.reader(partition_csv.read_text(encoding="utf-8").splitlines()))
-          factory_row = next(
-              (row for row in rows if len(row) >= 5 and row[0].strip() == "factory" and row[1].strip() == "app"),
+          flash_size = 0x400000
+          partitions = []
+          for row in rows:
+              if not row or row[0].strip().startswith("#"):
+                  continue
+              if len(row) < 5:
+                  raise SystemExit(f"Malformed partition row: {row}")
+              name, kind, subtype, offset, size = (item.strip() for item in row[:5])
+              partitions.append((name, kind, int(offset, 0), int(size, 0)))
+          if len({item[0] for item in partitions}) != len(partitions):
+              raise SystemExit("Partition names must be unique")
+          partitions.sort(key=lambda item: item[2])
+          previous_end = 0
+          for name, kind, offset, size in partitions:
+              if size <= 0 or offset < previous_end or offset + size > flash_size:
+                  raise SystemExit(f"Invalid or overlapping partition: {name}")
+              previous_end = offset + size
+
+          factory_partition = next(
+              (item for item in partitions if item[0] == "factory" and item[1] == "app"),
               None,
           )
-          if factory_row is None:
+          if factory_partition is None:
               raise SystemExit("Factory application partition was not found")
-          app_offset = int(factory_row[3].strip(), 0)
-          app_limit = int(factory_row[4].strip(), 0)
-          flash_size = 0x400000
-
-          if app_offset + app_limit > flash_size:
-              raise SystemExit("Factory application partition exceeds 4 MB flash")
+          _, _, app_offset, app_limit = factory_partition
           if app.stat().st_size > app_limit:
               raise SystemExit("Application image exceeds the factory partition")
           if factory.stat().st_size > flash_size:
