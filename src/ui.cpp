@@ -48,7 +48,7 @@ const char *tr(const char *s) {
     {"Wi-Fi", "Wi-Fi"}, {"Software update", "تحديث البرنامج"},
     {"xBloom account", "حساب xBloom"}, {"Sync now", "زامن الآن"},
     {"Clock when idle", "الساعة عند الخمول"}, {"Sleep after", "إيقاف الشاشة بعد"},
-    {"Clock colour", "لون الساعة"}, {"Off at night (11 PM-6 AM)", "إيقاف ليلاً (11م-6ص)"},
+    {"Clock colour", "لون الساعة"}, {"Brightness", "سطوع الإضاءة"}, {"Off at night (11 PM-6 AM)", "إيقاف ليلاً (11م-6ص)"},
     {"Machine", "الماكينة"}, {"Not connected", "غير متصل"},
     {"White", "أبيض"}, {"Blue", "أزرق"}, {"Brown", "بني"}, {"Never", "أبداً"},
     {"Created", "أنشأتها"}, {"Shared", "مشتركة"}, {"Starter", "أساسية"},
@@ -833,7 +833,7 @@ void build_recipes_page(lv_obj_t *page) {
 // SETTINGS (third tab) + Wi-Fi, password and software-update screens
 // ============================================================================
 lv_obj_t *scr_wifi, *scr_pass, *scr_update;
-lv_obj_t *st_wifi_val, *st_ver_val, *st_machine_val, *sw_clock, *sw_night, *st_sync_val, *st_sync_btn, *st_sleep_dd, *st_ccolor_dd;
+lv_obj_t *st_wifi_val, *st_ver_val, *st_machine_val, *sw_clock, *sw_night, *st_sync_val, *st_sync_btn, *st_sleep_dd, *st_ccolor_dd, *st_brightness_dd;
 void refresh_screen_prefs();
 void refresh_sync_row();
 lv_obj_t *wf_list, *wf_status_title, *wf_status_sub, *wf_forget, *wf_scan_lbl;
@@ -977,7 +977,7 @@ void build_settings_page(lv_obj_t *page) {
   lv_obj_align(st_sync_val, LV_ALIGN_RIGHT_MID, -(16 + 120 + 12), 0);
   set_text(st_ver_val, FW_VERSION);
 
-  lv_obj_t *c2 = section(page, "SCREEN", x2, y0, cw, 5, rh);
+  lv_obj_t *c2 = section(page, "SCREEN", x2, y0, cw, 6, rh);
   lv_obj_t *r1 = row(c2, 0, rh, "Clock when idle", nullptr, nullptr);
   sw_clock = toggle(r1, net::pref_clock(), [](lv_event_t *e) {
     net::set_pref_clock(lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED));
@@ -995,7 +995,12 @@ void build_settings_page(lv_obj_t *page) {
   sw_night = toggle(r2, net::pref_night_off(), [](lv_event_t *e) {
     net::set_pref_night_off(lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED));
   });
-  lv_obj_t *rl = row(c2, 4, rh, "Language", nullptr, nullptr);
+  lv_obj_t *rb = row(c2, 4, rh, "Brightness", nullptr, nullptr);
+  st_brightness_dd = dropdown(rb, "25%\n50%\n75%\n100%", [](lv_event_t *e) {
+    static const int levels[] = {25, 50, 75, 100};
+    net::set_pref_brightness(levels[lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 4]);
+  });
+  lv_obj_t *rl = row(c2, 5, rh, "Language", nullptr, nullptr);
   language_dd = dropdown(rl, "English\nالعربية", [](lv_event_t *e) {
     const int selected = lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e));
     save_language(selected == 1 ? 1 : 0);
@@ -1008,7 +1013,7 @@ void build_settings_page(lv_obj_t *page) {
   lv_obj_set_style_text_font(language_list, &noto_ar_20, LV_PART_SELECTED);
   refresh_screen_prefs();
 
-  lv_obj_t *c3 = section(page, "ABOUT", M, y0 + 24 + 5 * rh + G, cw, 1, rh);
+  lv_obj_t *c3 = section(page, "ABOUT", M, y0 + 24 + 4 * rh + G, cw, 1, rh);
   row(c3, 0, rh, "Machine", &st_machine_val, nullptr);
   set_text(st_machine_val, "Not connected");
 }
@@ -1020,6 +1025,10 @@ void refresh_screen_prefs() {
   for (int i = 0; i < 5; ++i)
     if (opts[i] == m) lv_dropdown_set_selected(st_sleep_dd, i);
   lv_dropdown_set_selected(st_ccolor_dd, net::pref_clock_color() % 3);
+  static const int brightness_levels[] = {25, 50, 75, 100};
+  int brightness_index = 2;
+  for (int i = 0; i < 4; ++i) if (brightness_levels[i] == net::pref_brightness()) brightness_index = i;
+  lv_dropdown_set_selected(st_brightness_dd, brightness_index);
 }
 void refresh_sync_row() {
   if (!st_sync_val) return;
