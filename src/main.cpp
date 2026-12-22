@@ -1,5 +1,12 @@
 // xBloom Panel firmware for Elecrow CrowPanel Basic 5.0" DIS07050H V3.0.
+#if !defined(CONFIG_SPIRAM_XIP_FROM_PSRAM) || !CONFIG_SPIRAM_XIP_FROM_PSRAM
+#error "PSRAM XIP is required: RGB bounce buffering cannot remain stable during flash/NVS writes"
+#endif
+#if !defined(CONFIG_ESP32S3_DATA_CACHE_LINE_64B) || !CONFIG_ESP32S3_DATA_CACHE_LINE_64B
+#error "64-byte ESP32-S3 data cache line is required for RGB bounce-buffer mode"
+#endif
 #include <Arduino.h>
+#include "sdkconfig.h"
 #include <Wire.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_rgb.h>
