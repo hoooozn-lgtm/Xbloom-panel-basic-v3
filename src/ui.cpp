@@ -926,6 +926,15 @@ void open_update(lv_event_t * = nullptr);
 void back_to_settings(lv_event_t *) { load(scr_home, Anim::PopRight); }
 
 void build_settings_page(lv_obj_t *page) {
+  // Keep the bottom tab bar fixed (it is a sibling of this page) while
+  // allowing the settings content itself to move vertically by touch.
+  lv_obj_add_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(page, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
+  lv_obj_set_scroll_snap_y(page, LV_SCROLL_SNAP_NONE);
+  lv_obj_set_scroll_chain(page, LV_DIR_VER);
+  lv_obj_set_style_pad_bottom(page, 20, LV_PART_MAIN);
+
   lv_obj_t *t = text(page, "Settings", &inter_34b, hex(TEXT));
   lv_obj_set_pos(t, M, SB + 2);
   const int rh = 52, cw = (W - 2 * M - G) / 2, y0 = 84, x2 = M + cw + G;
@@ -970,7 +979,7 @@ void build_settings_page(lv_obj_t *page) {
   lv_dropdown_set_selected(language_dd, ui_language);
   refresh_screen_prefs();
 
-  lv_obj_t *c3 = section(page, "ABOUT", M, y0 + 24 + 4 * rh + G, cw, 1, rh);
+  lv_obj_t *c3 = section(page, "ABOUT", M, y0 + 24 + 5 * rh + G, cw, 1, rh);
   row(c3, 0, rh, "Machine", &st_machine_val, nullptr);
   set_text(st_machine_val, "Not connected");
 }
