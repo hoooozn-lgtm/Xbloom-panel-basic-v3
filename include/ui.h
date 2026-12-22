@@ -1,6 +1,8 @@
 #pragma once
 
 namespace ui {
+const char *translate(const char *text);  // shared UI translation for overlays
+bool is_arabic();
 void begin();  // build the screens
 void tick();   // call from loop(): applies Bluetooth and network events to the screen
 
