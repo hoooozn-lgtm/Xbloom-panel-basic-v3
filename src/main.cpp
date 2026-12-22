@@ -45,7 +45,7 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
       if (xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(100)) != pdTRUE) ++display_flush_timeouts;
     } else {
       ++display_flush_errors;
-      Serial.printf("[display] framebuffer switch failed: 0x%X\\n", (unsigned)draw_result);
+      Serial.printf("[display] framebuffer switch failed: 0x%X\n", (unsigned)draw_result);
     }
   }
   lv_display_flush_ready(disp);
@@ -277,7 +277,7 @@ void loop() {
   if (millis() - last_display_diag_ms >= 5000) {
     last_display_diag_ms = millis();
     const uint32_t current_vsync = display_vsync_count;
-    Serial.printf("[display] vsync/5s=%lu flush-timeouts=%lu switch-errors=%lu\\n",
+    Serial.printf("[display] vsync/5s=%lu flush-timeouts=%lu switch-errors=%lu\n",
                   (unsigned long)(current_vsync - last_vsync_count),
                   (unsigned long)display_flush_timeouts,
                   (unsigned long)display_flush_errors);
