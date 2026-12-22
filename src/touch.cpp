@@ -70,13 +70,16 @@ bool touch_reset() {
 }
 }
 
-void touch_init() {
-  gt911_address = 0;
+void touch_prepare() {
   if (!touch_reset()) {
     Serial.println("[touch] ERROR: PCA9557 reset sequence failed at 0x18");
-    return;
+  } else {
+    Serial.println("[touch] PCA9557 V3.0 reset sequence complete");
   }
+}
 
+void touch_init() {
+  gt911_address = 0;
   uint8_t product_id[4] = {};
   for (uint8_t address : GT911_ADDRESSES) {
     if (gt911_read_at(address, GT911_PRODUCT_ID, product_id, sizeof(product_id))) {
