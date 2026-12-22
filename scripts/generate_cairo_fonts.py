@@ -19,7 +19,7 @@ SOURCE = (
 # are supplied by the matching Inter fallback instead.
 RANGES = (
     "0x60C,0x61B,0x61F,"
-    "0x621-0x64A,0x660-0x669,"
+    "0x621-0x652,0x660-0x669,"
     "0xFE70-0xFEFC"
 )
 SIZES = (16, 20, 26, 34)
@@ -33,10 +33,34 @@ FALLBACKS = {
     "cairo_ar_26b": "inter_26b",
     "cairo_ar_34b": "inter_34b",
 }
-REQUIRED = {
-    0x0621, 0x0622, 0x0623, 0x0624, 0x0625, 0x0626, 0x0627,
-    0x0629, 0x0649, 0x064A, 0xFEFB, 0xFEFC,
+# Exact Arabic presentation-form codepoints emitted by LVGL 9.1.0's
+# src/misc/lv_text_ap.c for standard Arabic letters and lam-alef forms.
+# Explicit coverage prevents a successful build with missing contextual glyphs.
+PRESENTATION_FORM_RANGES = (
+    (0xFE84, 0xFE84), (0xFE86, 0xFE86), (0xFE88, 0xFE88),
+    (0xFE8A, 0xFE8C), (0xFE8E, 0xFE8E), (0xFE90, 0xFE92),
+    (0xFE94, 0xFE98), (0xFE9A, 0xFE9C), (0xFE9E, 0xFEA0),
+    (0xFEA2, 0xFEA4), (0xFEA6, 0xFEA8), (0xFEAA, 0xFEAA),
+    (0xFEAC, 0xFEAC), (0xFEAE, 0xFEAE), (0xFEB0, 0xFEB0),
+    (0xFEB2, 0xFEB4), (0xFEB6, 0xFEB8), (0xFEBA, 0xFEBC),
+    (0xFEBE, 0xFEC0), (0xFEC2, 0xFEC4), (0xFEC6, 0xFEC8),
+    (0xFECA, 0xFECC), (0xFECE, 0xFED0), (0xFED2, 0xFED4),
+    (0xFED6, 0xFED8), (0xFEDA, 0xFEDC), (0xFEDE, 0xFEE0),
+    (0xFEE2, 0xFEE4), (0xFEE6, 0xFEE8), (0xFEEA, 0xFEEC),
+    (0xFEEE, 0xFEEE), (0xFEF0, 0xFEF0), (0xFEF2, 0xFEF4),
+    (0xFEF5, 0xFEFC),
+)
+PRESENTATION_FORMS = {
+    cp for start, end in PRESENTATION_FORM_RANGES
+    for cp in range(start, end + 1)
 }
+REQUIRED = (
+    set(range(0x0621, 0x064B))
+    | set(range(0x064B, 0x0653))  # Arabic vowel marks kept unchanged by LVGL
+    | set(range(0x0660, 0x066A))
+    | {0x060C, 0x061B, 0x061F, 0x0640}
+    | PRESENTATION_FORMS
+)
 
 with tempfile.TemporaryDirectory(prefix="cairo-ar-lvgl-") as tmp:
     tmp = Path(tmp)
@@ -51,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix="cairo-ar-lvgl-") as tmp:
 
         missing = sorted(REQUIRED - cmap)
         if missing:
-            raise SystemExit("Cairo is missing required Arabic glyphs: " +
+            raise SystemExit("Cairo is missing LVGL-required Arabic glyphs: " +
                              ", ".join(f"U+{cp:04X}" for cp in missing))
         font.save(instance)
 
