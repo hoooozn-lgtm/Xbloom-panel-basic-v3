@@ -7,6 +7,7 @@
 #include "ui.h"
 
 #include <Arduino.h>
+#include <Preferences.h>
 #include <lvgl.h>
 #include <math.h>
 #include <stdio.h>
@@ -24,6 +25,46 @@ using th::hex;
 using namespace th;
 
 namespace {
+
+// Language preference: 0 = English, 1 = Arabic. Stored independently of Wi-Fi settings.
+int ui_language = 0;
+lv_obj_t *language_dd = nullptr;
+
+const char *tr(const char *s) {
+  if (!s || ui_language == 0) return s;
+  struct Pair { const char *en; const char *ar; };
+  static const Pair words[] = {
+    {"xBloom", "إكس بلوم"}, {"Recipes", "الوصفات"}, {"Settings", "الإعدادات"},
+    {"CONNECTION", "الاتصال"}, {"SCREEN", "الشاشة"}, {"ABOUT", "حول"},
+    {"Wi-Fi", "واي فاي"}, {"Software update", "تحديث البرنامج"},
+    {"xBloom account", "حساب xBloom"}, {"Sync now", "زامن الآن"},
+    {"Clock when idle", "الساعة عند الخمول"}, {"Sleep after", "إيقاف الشاشة بعد"},
+    {"Clock colour", "لون الساعة"}, {"Off at night (11 PM-6 AM)", "إيقاف ليلاً (11م-6ص)"},
+    {"Machine", "الماكينة"}, {"Not connected", "غير متصل"},
+    {"White", "أبيض"}, {"Blue", "أزرق"}, {"Brown", "بني"}, {"Never", "أبداً"},
+    {"Created", "أنشأتها"}, {"Shared", "مشتركة"}, {"Starter", "أساسية"},
+    {"Grinder", "المطحنة"}, {"Brewer", "التحضير"}, {"Scale", "الميزان"},
+    {"Language", "اللغة"}, {"English", "الإنجليزية"}, {"Arabic", "العربية"}
+  };
+  for (const auto &p : words) if (strcmp(s, p.en) == 0) return p.ar;
+  return s;
+}
+
+void load_language() {
+  Preferences p;
+  if (p.begin("panel_ui", true)) {
+    ui_language = p.getUChar("language", 0) == 1 ? 1 : 0;
+    p.end();
+  }
+}
+void save_language(int lang) {
+  ui_language = lang == 1 ? 1 : 0;
+  Preferences p;
+  if (p.begin("panel_ui", false)) {
+    p.putUChar("language", (uint8_t)ui_language);
+    p.end();
+  }
+}
 
 // ============================================================================
 // state
