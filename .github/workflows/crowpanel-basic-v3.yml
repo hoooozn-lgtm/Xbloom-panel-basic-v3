@@ -34,7 +34,7 @@ jobs:
           python -m pip install --upgrade platformio fonttools
           npm install --global lv_font_conv
 
-      - name: Generate Cairo Regular and Bold LVGL fonts
+      - name: Generate Noto Sans Arabic Regular and Bold LVGL fonts
         run: python scripts/generate_cairo_fonts.py
 
       - name: Build CrowPanel Basic 5.0 V3.0
