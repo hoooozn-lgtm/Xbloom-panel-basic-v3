@@ -81,7 +81,9 @@ const char *tr(const char *s) {
     {"Signing in...", "جارٍ تسجيل الدخول..."}, {"Sign in", "تسجيل الدخول"}, {"Sign out", "تسجيل الخروج"},
     {"Email", "البريد الإلكتروني"}, {"Next", "التالي"}, {"Sign out?", "تسجيل الخروج؟"},
     {"Connected", "متصل"}, {"Searching", "جارٍ البحث"}, {"Starting", "جارٍ البدء"},
-    {"Your coffee", "قهوتك"}, {"Command failed", "فشل تنفيذ الأمر"}
+    {"Your coffee", "قهوتك"}, {"Command failed", "فشل تنفيذ الأمر"},
+    {"Restart the panel to apply Arabic.", "أعد تشغيل الشاشة لتطبيق العربية."},
+    {"Restart the panel to apply English.", "أعد تشغيل الشاشة لتطبيق الإنجليزية."}
   };
   for (const auto &p : words) if (strcmp(s, p.en) == 0) return p.ar;
   return s;
@@ -1097,20 +1099,20 @@ void build_text_entry() {
   lv_keyboard_set_textarea(te_keyboard, pw_ta);
   lv_keyboard_set_mode(te_keyboard, ui_language ? LV_KEYBOARD_MODE_TEXT_ARABIC : LV_KEYBOARD_MODE_TEXT_LOWER);
   lv_obj_set_style_text_font(te_keyboard, &lv_font_dejavu_16_persian_hebrew, LV_PART_ITEMS);
-  lv_obj_set_style_bg_color(kb, hex(0x1C1C1E), 0);
-  lv_obj_set_style_border_width(kb, 0, 0);
-  lv_obj_set_style_pad_all(kb, 8, 0);
-  lv_obj_set_style_pad_gap(kb, 8, 0);
-  lv_obj_set_style_bg_color(kb, hex(0x3A3A3C), LV_PART_ITEMS);
-  lv_obj_set_style_bg_color(kb, hex(0x5A5A5E), LV_PART_ITEMS | LV_STATE_PRESSED);
-  lv_obj_set_style_bg_color(kb, hex(0x2A2A2C), LV_PART_ITEMS | LV_STATE_CHECKED);
-  set_text_color(kb, hex(TEXT), LV_PART_ITEMS);
-  set_text_color(kb, hex(TEXT), LV_PART_ITEMS | LV_STATE_CHECKED);
-  lv_obj_set_style_text_opa(kb, LV_OPA_COVER, LV_PART_ITEMS | LV_STATE_CHECKED);
-  lv_obj_set_style_text_font(kb, &lv_font_montserrat_20, LV_PART_ITEMS);
-  lv_obj_set_style_radius(kb, 8, LV_PART_ITEMS);
-  lv_obj_set_style_border_width(kb, 0, LV_PART_ITEMS);
-  lv_obj_set_style_shadow_width(kb, 0, LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x1C1C1E), 0);
+  lv_obj_set_style_border_width(te_keyboard, 0, 0);
+  lv_obj_set_style_pad_all(te_keyboard, 8, 0);
+  lv_obj_set_style_pad_gap(te_keyboard, 8, 0);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x3A3A3C), LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x5A5A5E), LV_PART_ITEMS | LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x2A2A2C), LV_PART_ITEMS | LV_STATE_CHECKED);
+  set_text_color(te_keyboard, hex(TEXT), LV_PART_ITEMS);
+  set_text_color(te_keyboard, hex(TEXT), LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_text_opa(te_keyboard, LV_OPA_COVER, LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_text_font(te_keyboard, &lv_font_dejavu_16_persian_hebrew, LV_PART_ITEMS);
+  lv_obj_set_style_radius(te_keyboard, 8, LV_PART_ITEMS);
+  lv_obj_set_style_border_width(te_keyboard, 0, LV_PART_ITEMS);
+  lv_obj_set_style_shadow_width(te_keyboard, 0, LV_PART_ITEMS);
   lv_obj_add_event_cb(te_keyboard, te_submit, LV_EVENT_READY, nullptr);
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, LV_EVENT_CANCEL, nullptr);
 }
