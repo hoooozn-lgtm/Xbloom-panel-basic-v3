@@ -213,7 +213,7 @@ const char *ip() {
   return snapshot;
 }
 const char *hostname() { return g_host; }
-bool has_saved_network() { return g_ssid[0] != 0; }
+bool has_saved_network() { Lock l; return g_ssid[0] != 0; }
 
 void join(const char *s, const char *p) {
   if (!g_ready || !s || !*s) return;
