@@ -892,7 +892,7 @@ void build_settings_page(lv_obj_t *page) {
     net::set_pref_night_off(lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED));
   });
   lv_obj_t *rl = row(c2, 4, rh, "Language", nullptr, nullptr);
-  language_dd = dropdown(rl, "English\\nArabic", [](lv_event_t *e) {
+  language_dd = dropdown(rl, "English\nArabic", [](lv_event_t *e) {
     const int selected = lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e));
     save_language(selected == 1 ? 1 : 0);
     show_toast(selected == 1 ? "Restart the panel to apply Arabic." : "Restart the panel to apply English.");
