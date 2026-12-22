@@ -49,6 +49,7 @@
 ```sh
 python -m pip install --upgrade platformio fonttools
 npm install --global lv_font_conv
+python scripts/generate_arabic_fonts.py
 pio run -e crowpanel-basic-50-v3
 ```
 
