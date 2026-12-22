@@ -47,8 +47,8 @@
 المتطلبات: Git، Python 3.11 أو أحدث، Node.js، وPlatformIO Core.
 
 ```sh
-python -m pip install --upgrade platformio fonttools
-npm install --global lv_font_conv
+python -m pip install platformio==6.2.0 fonttools==4.69.1
+npm install --global lv_font_conv@1.5.3
 python scripts/generate_arabic_fonts.py
 pio run -e crowpanel-basic-50-v3
 ```
