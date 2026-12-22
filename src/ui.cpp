@@ -43,7 +43,7 @@ const char *tr(const char *s) {
   if (!s || ui_language == 0) return s;
   struct Pair { const char *en; const char *ar; };
   static const Pair words[] = {
-    {"xBloom", "إكس بلوم"}, {"Recipes", "الوصفات"}, {"Settings", "الإعدادات"},
+    {"Recipes", "الوصفات"}, {"Settings", "الإعدادات"},
     {"CONNECTION", "الاتصال"}, {"SCREEN", "الشاشة"}, {"ABOUT", "حول"},
     {"Wi-Fi", "Wi-Fi"}, {"Software update", "تحديث البرنامج"},
     {"xBloom account", "حساب xBloom"}, {"Sync now", "زامن الآن"},
