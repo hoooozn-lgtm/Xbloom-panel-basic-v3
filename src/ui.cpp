@@ -177,14 +177,29 @@ lv_timer_t *toast_timer;
 // (redrawing the clock and status bar 5x a second caused the line glitches).
 bool has_arabic(const char *s) {
   if (!s) return false;
-  for (const unsigned char *p = (const unsigned char *)s; *p; ++p)
-    if (*p == 0xD8 || *p == 0xD9 || *p == 0xDA || *p == 0xDB || *p == 0xEF) return true;
+  const unsigned char *p = (const unsigned char *)s;
+  while (*p) {
+    uint32_t cp = 0;
+    if (*p < 0x80) { cp = *p++; }
+    else if ((*p & 0xE0) == 0xC0 && p[1]) { cp = ((p[0] & 0x1F) << 6) | (p[1] & 0x3F); p += 2; }
+    else if ((*p & 0xF0) == 0xE0 && p[1] && p[2]) {
+      cp = ((p[0] & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F); p += 3;
+    } else { ++p; continue; }
+    if ((cp >= 0x0600 && cp <= 0x06FF) || (cp >= 0x0750 && cp <= 0x077F) ||
+        (cp >= 0x08A0 && cp <= 0x08FF) || (cp >= 0xFB50 && cp <= 0xFDFF) ||
+        (cp >= 0xFE70 && cp <= 0xFEFF)) return true;
+  }
   return false;
 }
 
 void set_text(lv_obj_t *l, const char *t) {
   t = tr(t);
-  if (t && has_arabic(t)) lv_obj_set_style_text_font(l, &lv_font_dejavu_16_persian_hebrew, 0);
+  const bool arabic = has_arabic(t);
+  if (arabic) lv_obj_set_style_text_font(l, &lv_font_dejavu_16_persian_hebrew, 0);
+  // Direction follows the actual text, not the selected UI language. This
+  // keeps email addresses, SSIDs and Latin recipe names readable in Arabic UI.
+  lv_obj_set_style_base_dir(l, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
+  lv_obj_set_style_text_align(l, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   const char *cur = lv_label_get_text(l);
   if (cur && t && strcmp(cur, t) == 0) return;
   lv_label_set_text(l, t);
@@ -776,8 +791,10 @@ lv_obj_t *row(lv_obj_t *card, int i, int h, const char *label, lv_obj_t **value_
   lv_obj_align(l, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, ui_language == 1 ? -16 : 16, 0);
   int right = -16;
   if (cb) {
-    lv_obj_t *ch = text(r, LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
-    lv_obj_align(ch, LV_ALIGN_RIGHT_MID, -16, 0);
+    lv_obj_t *ch = text(r, ui_language == 1 ? LV_SYMBOL_LEFT : LV_SYMBOL_RIGHT,
+                        &lv_font_montserrat_16, hex(0x48484A));
+    lv_obj_align(ch, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+                 ui_language == 1 ? 16 : -16, 0);
     right = -40;
     on_click(r, cb);
     lv_obj_set_style_bg_color(r, hex(0x2C2C2E), LV_STATE_PRESSED);
@@ -798,7 +815,8 @@ lv_obj_t *row(lv_obj_t *card, int i, int h, const char *label, lv_obj_t **value_
 lv_obj_t *toggle(lv_obj_t *row_obj, bool on, lv_event_cb_t cb) {
   lv_obj_t *s = lv_switch_create(row_obj);
   lv_obj_set_size(s, 56, 32);
-  lv_obj_align(s, LV_ALIGN_RIGHT_MID, -16, 0);
+  lv_obj_align(s, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+               ui_language == 1 ? 16 : -16, 0);
   lv_obj_set_style_bg_color(s, hex(0x39393D), LV_PART_MAIN);
   lv_obj_set_style_bg_color(s, hex(GREEN), LV_PART_INDICATOR | LV_STATE_CHECKED);
   lv_obj_set_style_bg_color(s, hex(0xFFFFFF), LV_PART_KNOB);
@@ -1054,11 +1072,13 @@ void open_wifi(lv_event_t *) {
 // ---- text entry (keyboard screen): Wi-Fi password, recipe name, account sign-in ----
 typedef void (*TextDone)(const char *text);
 TextDone te_done = nullptr;
+bool te_allow_arabic = true;
 lv_obj_t *te_back_to = nullptr, *te_show_btn, *te_action_lbl;
 lv_obj_t *te_keyboard = nullptr, *te_lang_en = nullptr, *te_lang_ar = nullptr;
 
 void set_keyboard_language(bool arabic) {
   if (!te_keyboard || !pw_ta) return;
+  arabic = arabic && te_allow_arabic;
   lv_keyboard_set_mode(te_keyboard, arabic ? LV_KEYBOARD_MODE_TEXT_ARABIC : LV_KEYBOARD_MODE_TEXT_LOWER);
   lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(pw_ta, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
@@ -1131,7 +1151,11 @@ void build_text_entry() {
 }
 
 void open_text_entry(const char *title, const char *initial, const char *placeholder, bool secret,
-                     const char *action, lv_obj_t *back_to, TextDone done, int max_len = 63) {
+                     const char *action, lv_obj_t *back_to, TextDone done, int max_len = 63,
+                     bool allow_arabic = true) {
+  te_allow_arabic = allow_arabic;
+  show(te_lang_en, te_allow_arabic);
+  show(te_lang_ar, te_allow_arabic);
   set_text(pw_title, title);
   lv_textarea_set_max_length(pw_ta, max_len);
   lv_textarea_set_text(pw_ta, initial);
@@ -2304,8 +2328,8 @@ void build_account() {
         cloud::sign_in(ac_email, pw);
         refresh_account();
         load(scr_account, Anim::PopRight);
-      });
-    });
+      }, 63, false);
+    }, 63, false);
   });
   ac_primary_lbl = lv_obj_get_child(ac_primary, 0);
   ac_signout = pill(scr_account, M + 260 + G, 336, 200, 56, "Sign out", 0x2C2C2E, 0xFF6B6B, [](lv_event_t *) {
