@@ -1200,7 +1200,7 @@ void open_text_entry(const char *title, const char *initial, const char *placeho
 void open_password(const char *ssid) {
   strlcpy(pw_ssid, ssid, sizeof pw_ssid);
   char buf[64];
-  snprintf(buf, sizeof buf, "Join \\"%s\\"", ssid);
+  snprintf(buf, sizeof buf, "Join \"%s\"", ssid);
   open_text_entry(buf, "", "Password", true, "Join", scr_wifi, [](const char *t) {
     net::join(pw_ssid, t);
     refresh_wifi_status();
