@@ -932,7 +932,7 @@ void build_settings_page(lv_obj_t *page) {
     net::set_pref_night_off(lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED));
   });
   lv_obj_t *rl = row(c2, 4, rh, "Language", nullptr, nullptr);
-  language_dd = dropdown(rl, "EN\\nAR", [](lv_event_t *e) {
+  language_dd = dropdown(rl, "EN\nAR", [](lv_event_t *e) {
     save_language(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) == 1 ? 1 : 0);
     show_toast("Restart the panel to apply language.");
   });
@@ -1085,9 +1085,9 @@ lv_obj_t *te_back_to = nullptr, *te_show_btn, *te_action_lbl;
 lv_obj_t *te_keyboard = nullptr, *te_lang_globe = nullptr;
 
 static const char *arabic_keyboard_map[] = {
-  "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", LV_SYMBOL_BACKSPACE, "\\n",
-  "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", LV_SYMBOL_BACKSPACE, "\\n",
-  "ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د", "أ", "إ", "ئ", "\\n",
+  "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", LV_SYMBOL_BACKSPACE, "\n",
+  "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", LV_SYMBOL_BACKSPACE, "\n",
+  "ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د", "أ", "إ", "ئ", "\n",
   LV_SYMBOL_CLOSE, "abc", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_NEW_LINE, LV_SYMBOL_OK, ""
 };
 static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map[] = {
