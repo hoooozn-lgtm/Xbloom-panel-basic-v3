@@ -886,7 +886,7 @@ lv_obj_t *toggle(lv_obj_t *row_obj, bool on, lv_event_cb_t cb) {
   lv_obj_align(s, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
                ui_language == 1 ? 16 : -16, 0);
   lv_obj_set_style_bg_color(s, hex(0x39393D), LV_PART_MAIN);
-  lv_obj_set_style_bg_color(s, hex(GREEN), LV_PART_INDICATOR | LV_STATE_CHECKED);
+  lv_obj_set_style_bg_color(s, hex(GREEN), (lv_style_selector_t)LV_PART_INDICATOR | (lv_style_selector_t)LV_STATE_CHECKED);
   lv_obj_set_style_bg_color(s, hex(0xFFFFFF), LV_PART_KNOB);
   lv_obj_set_style_pad_all(s, -3, LV_PART_KNOB);
   if (on) lv_obj_add_state(s, LV_STATE_CHECKED);
@@ -925,9 +925,9 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_set_style_text_line_space(l, 18, 0);
   lv_obj_set_style_pad_all(l, 10, 0);
   lv_obj_set_style_max_height(l, 300, 0);
-  lv_obj_set_style_bg_color(l, hex(0x48484A), LV_PART_SELECTED | LV_STATE_CHECKED);
-  lv_obj_set_style_bg_color(l, hex(0x3A3A3C), LV_PART_SELECTED | LV_STATE_PRESSED);
-  lv_obj_set_style_text_color(l, hex(TEXT), LV_PART_SELECTED | LV_STATE_CHECKED);
+  lv_obj_set_style_bg_color(l, hex(0x48484A), (lv_style_selector_t)LV_PART_SELECTED | (lv_style_selector_t)LV_STATE_CHECKED);
+  lv_obj_set_style_bg_color(l, hex(0x3A3A3C), (lv_style_selector_t)LV_PART_SELECTED | (lv_style_selector_t)LV_STATE_PRESSED);
+  lv_obj_set_style_text_color(l, hex(TEXT), (lv_style_selector_t)LV_PART_SELECTED | (lv_style_selector_t)LV_STATE_CHECKED);
   lv_obj_add_event_cb(d, cb, LV_EVENT_VALUE_CHANGED, nullptr);
   return d;
 }
@@ -1213,11 +1213,11 @@ void build_text_entry() {
   lv_obj_set_style_pad_all(te_keyboard, 8, 0);
   lv_obj_set_style_pad_gap(te_keyboard, 8, 0);
   lv_obj_set_style_bg_color(te_keyboard, hex(0x3A3A3C), LV_PART_ITEMS);
-  lv_obj_set_style_bg_color(te_keyboard, hex(0x5A5A5E), LV_PART_ITEMS | LV_STATE_PRESSED);
-  lv_obj_set_style_bg_color(te_keyboard, hex(0x2A2A2C), LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x5A5A5E), (lv_style_selector_t)LV_PART_ITEMS | (lv_style_selector_t)LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x2A2A2C), (lv_style_selector_t)LV_PART_ITEMS | (lv_style_selector_t)LV_STATE_CHECKED);
   set_text_color(te_keyboard, hex(TEXT), LV_PART_ITEMS);
-  set_text_color(te_keyboard, hex(TEXT), LV_PART_ITEMS | LV_STATE_CHECKED);
-  lv_obj_set_style_text_opa(te_keyboard, LV_OPA_COVER, LV_PART_ITEMS | LV_STATE_CHECKED);
+  set_text_color(te_keyboard, hex(TEXT), (lv_style_selector_t)LV_PART_ITEMS | (lv_style_selector_t)LV_STATE_CHECKED);
+  lv_obj_set_style_text_opa(te_keyboard, LV_OPA_COVER, (lv_style_selector_t)LV_PART_ITEMS | (lv_style_selector_t)LV_STATE_CHECKED);
   lv_obj_set_style_text_font(te_keyboard, &lv_font_dejavu_16_persian_hebrew, LV_PART_ITEMS);
   lv_obj_set_style_radius(te_keyboard, 8, LV_PART_ITEMS);
   lv_obj_set_style_border_width(te_keyboard, 0, LV_PART_ITEMS);
