@@ -2780,7 +2780,7 @@ static void log_arabic_text_diagnostics() {
   const char *sample = u8"العربية";
   uint32_t first = 0, second = 0, offset = 0;
   _lv_text_encoded_letter_next_2(sample, &first, &second, &offset);
-  Serial.printf("[arabic-test] utf8 first=U+%04lX second=U+%04lX bytes=%u expected=U+0627,U+0644\\n",
+  Serial.printf("[arabic-test] utf8 first=U+%04lX second=U+%04lX bytes=%u expected=U+0627,U+0644\n",
                 (unsigned long)first, (unsigned long)second, (unsigned)strlen(sample));
 
   const lv_font_t *fonts[] = {
