@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build size-matched LVGL Noto Kufi Arabic fonts with verified presentation-form coverage."""
+"""Build size-matched LVGL Noto Kufi Arabic fonts without Arabic diacritics."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -13,8 +13,12 @@ SOURCE = (
     "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/"
     "ofl/notokufiarabic/NotoKufiArabic%5Bwght%5D.ttf"
 )
+# Keep Arabic letters, digits, punctuation, and presentation forms.
+# Deliberately omit Arabic combining marks/diacritics (U+064B-U+065F,
+# U+0670, and Quranic annotation marks U+06D6-U+06ED).
 RANGES = (
-    "0x20-0x7E,0xA0-0xFF,0x600-0x6FF,"
+    "0x20-0x7E,0xA0-0xFF,"
+    "0x600-0x64A,0x660-0x66F,0x670-0x6D5,0x6EE-0x6FF,"
     "0xFB50-0xFDFF,0xFE70-0xFEFF,"
     "0x2010-0x2026,0x2030-0x203A,0x20AC"
 )
