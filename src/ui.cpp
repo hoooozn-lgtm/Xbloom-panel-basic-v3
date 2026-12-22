@@ -1161,7 +1161,7 @@ void build_text_entry() {
   lv_obj_t *act = pill(scr_pass, W - M - 120, 100, 120, 56, "Join", 0xFFFFFF, 0x000000, te_submit);
   te_action_lbl = lv_obj_get_child(act, 0);
 
-  te_lang_globe = pill(scr_pass, W - M - 54, 160, 44, 36, LV_SYMBOL_GPS, 0x2C2C2E, TEXT,
+  te_lang_globe = pill(scr_pass, W - M - 54, 160, 44, 36, "◎", 0x2C2C2E, TEXT,
                        [](lv_event_t *) { set_keyboard_language(!te_input_arabic); });
 
   te_keyboard = lv_keyboard_create(scr_pass);
