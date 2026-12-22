@@ -220,7 +220,7 @@ static void bring_up_display() {
   // 10 lines (as in Espressif's RGB example): the two bounce buffers live in the small
   // internal RAM, which Wi-Fi + TLS also need to reach xBloom.
   cfg.bounce_buffer_size_px = LCD_H_RES * 10;
-  cfg.dma_burst_size = 64;
+  cfg.psram_trans_align = 64;  // 64-byte alignment required for PSRAM RGB framebuffers
   cfg.hsync_gpio_num = GPIO_NUM_39;
   cfg.vsync_gpio_num = GPIO_NUM_41;
   cfg.de_gpio_num = GPIO_NUM_40;
