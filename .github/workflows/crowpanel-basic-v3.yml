@@ -29,8 +29,17 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install PlatformIO
-        run: python -m pip install --upgrade platformio
+      - name: Set up Node.js for LVGL font conversion
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install font build dependencies
+        run: |
+          python -m pip install --upgrade platformio fonttools brotli
+
+      - name: Validate Cairo glyph coverage and generate LVGL fonts
+        run: python scripts/build_arabic_fonts.py
 
       - name: Build CrowPanel Basic 5.0 V3.0
         run: pio run -e crowpanel-basic-50-v3
