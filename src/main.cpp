@@ -20,8 +20,12 @@
 
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
 static SemaphoreHandle_t vsync_sem = nullptr;
+static volatile uint32_t display_vsync_count = 0;
+static volatile uint32_t display_flush_timeouts = 0;
+static volatile uint32_t display_flush_errors = 0;
 
 static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
+  ++display_vsync_count;
   if (!vsync_sem) return false;
   BaseType_t woken = pdFALSE;
   xSemaphoreGiveFromISR(vsync_sem, &woken);
@@ -36,8 +40,13 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
   // would switch buffers before the frame is complete.
   if (lv_display_flush_is_last(disp) && vsync_sem && rgb_panel) {
     (void)xSemaphoreTake(vsync_sem, 0);  // discard a VSYNC from the previous frame
-    if (esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px) == ESP_OK)
-      (void)xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(100));
+    const esp_err_t draw_result = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
+    if (draw_result == ESP_OK) {
+      if (xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(100)) != pdTRUE) ++display_flush_timeouts;
+    } else {
+      ++display_flush_errors;
+      Serial.printf("[display] framebuffer switch failed: 0x%X\\n", (unsigned)draw_result);
+    }
   }
   lv_display_flush_ready(disp);
 }
@@ -157,7 +166,9 @@ static void bring_up_display() {
   }
   esp_lcd_rgb_panel_config_t cfg = {};
   cfg.clk_src = LCD_CLK_SRC_DEFAULT;
-  // Elecrow Basic 5.0 V3.0 timing: 15 MHz RGB clock.
+  // Conservative 12 MHz RGB clock. Elecrow's factory sample uses 15 MHz;
+  // keep 12 MHz until sustained PSRAM/Wi-Fi/BLE stress testing proves 15 MHz
+  // stable on this 4 MB Flash / 8 MB OPI PSRAM configuration.
   cfg.timings.pclk_hz = 12000000;
   cfg.timings.h_res = LCD_H_RES;
   cfg.timings.v_res = LCD_V_RES;
@@ -257,5 +268,20 @@ void loop() {
   ui::tick();
   update_screen_power();
   lv_timer_handler();
+
+  // A field diagnostic for intermittent RGB DMA desynchronization. A stable
+  // panel should keep receiving VSYNCs continuously; flush timeouts/errors
+  // are counted instead of being silently ignored.
+  static uint32_t last_display_diag_ms = 0;
+  static uint32_t last_vsync_count = 0;
+  if (millis() - last_display_diag_ms >= 5000) {
+    last_display_diag_ms = millis();
+    const uint32_t current_vsync = display_vsync_count;
+    Serial.printf("[display] vsync/5s=%lu flush-timeouts=%lu switch-errors=%lu\\n",
+                  (unsigned long)(current_vsync - last_vsync_count),
+                  (unsigned long)display_flush_timeouts,
+                  (unsigned long)display_flush_errors);
+    last_vsync_count = current_vsync;
+  }
   delay(2);
 }
