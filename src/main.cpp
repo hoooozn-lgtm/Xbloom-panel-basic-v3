@@ -64,7 +64,7 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
 // Screen sleep: dim after 1 min idle; after 3 min show a dim clock (or go dark
 // if the clock is off, the time isn't known yet, or it's night and "Off at
 // night" is on). Never while the machine is working (recipe loaded/brewing,
-// grinding, pouring, stopwatch, update installing). Wakes on a touch, a cup on
+// grinding, pouring, stopwatch). Wakes on a touch, a cup on
 // the scale, or activity on the machine.
 // ---------------------------------------------------------------------------
 // Set in Settings > Screen > "Sleep after" (minutes, 0 = never). Dims at 1 min,
