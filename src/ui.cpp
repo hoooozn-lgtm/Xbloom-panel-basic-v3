@@ -932,7 +932,6 @@ void build_settings_page(lv_obj_t *page) {
   lv_obj_set_scroll_dir(page, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_set_scroll_snap_y(page, LV_SCROLL_SNAP_NONE);
-  lv_obj_set_scroll_chain(page, LV_DIR_VER);
   lv_obj_set_style_pad_bottom(page, 20, LV_PART_MAIN);
 
   lv_obj_t *t = text(page, "Settings", &inter_34b, hex(TEXT));
