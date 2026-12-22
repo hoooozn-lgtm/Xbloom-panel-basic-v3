@@ -163,6 +163,7 @@ bool recipe_list_dirty = false;
 struct LibraryMerge {
   std::vector<PanelRecipe> account, old, out;
   size_t account_pos = 0, old_pos = 0, starter_pos = 0, push_pos = 0;
+  bool committed = false;
   bool active = false;
 };
 LibraryMerge library_merge;
@@ -1878,6 +1879,22 @@ void step_library_merge() {
   if (!library_merge.active) return;
   constexpr size_t MERGE_BUDGET = 3;
   size_t budget = MERGE_BUDGET;
+  if (library_merge.committed) {
+    while (budget && library_merge.push_pos < lib.size()) {
+      const PanelRecipe &p = lib[library_merge.push_pos++];
+      if (p.dirty && p.kind != KIND_STARTER && p.kind != KIND_SEED) cloud::push(p);
+      --budget;
+    }
+    if (library_merge.push_pos == lib.size()) {
+      library_merge.account.clear();
+      library_merge.old.clear();
+      library_merge.out.clear();
+      library_merge.active = false;
+      Serial.printf("[lib] sync follow-up pushes queued\\n");
+    }
+    return;
+  }
+  size_t budget = MERGE_BUDGET;
   while (budget && library_merge.account_pos < library_merge.account.size()) {
     PanelRecipe c = library_merge.account[library_merge.account_pos++];
     PanelRecipe *o = find_by_id(library_merge.old, c.id);
@@ -1923,13 +1940,12 @@ void step_library_merge() {
 
   for (PanelRecipe &p : library_merge.out) assign_uid(p);
   lib.swap(library_merge.out);
-  library_merge.account.clear();
-  library_merge.old.clear();
-  library_merge.active = false;
+  library_merge.committed = true;
   save_lib();
   rebuild_lists();
   detail_follow_library();
-  Serial.printf("[lib] merge complete: %u recipes\\n", (unsigned)lib.size());
+  Serial.printf("[lib] merge committed: %u recipes\\n", (unsigned)lib.size());
+  // Dirty local edits are re-queued in small batches on following UI ticks.
 }
 
 void step_library_list_build() {
