@@ -1053,7 +1053,7 @@ void build_settings_page(lv_obj_t *page) {
     net::set_pref_sleep_min(opts[lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 5]);
   }, true);
   lv_obj_t *rcc = row(c2, 2, rh, "Clock colour", nullptr, nullptr);
-  st_ccolor_dd = dropdown(rcc, ui_language == 1 ? "أبيض\nأزرق\nبني" : "White\nBlue\nBrown", [](lv_event_t *e) {
+  st_ccolor_dd = dropdown(rcc, "White\nBlue\nBrown", [](lv_event_t *e) {
     net::set_pref_clock_color(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 3);
   });
   lv_obj_t *r2 = row(c2, 3, rh, "Off at night (11 PM-6 AM)", nullptr, nullptr);
