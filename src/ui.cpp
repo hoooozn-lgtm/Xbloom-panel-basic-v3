@@ -1017,7 +1017,8 @@ void refresh_sync_row() {
   localtime_r(&ls, &t);
   char hm[12], b[24];
   format_clock(t, hm, sizeof hm);
-  snprintf(b, sizeof b, "Synced %s", hm);
+  if (ui_language) snprintf(b, sizeof b, "تمت المزامنة %s", hm);
+  else snprintf(b, sizeof b, "Synced %s", hm);
   set_text(st_sync_val, b);
 }
 
