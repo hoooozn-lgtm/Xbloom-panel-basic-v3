@@ -799,14 +799,16 @@ void build_recipe_list() {
     lv_obj_set_user_data(row, (void *)(uintptr_t)lib[i].uid);
     on_click(row, on_recipe_tile);
     pressable(row);
-    recipe_tile(row, 0, (ROW_H - TILE) / 2, TILE, TILE, lib[i], false);
+    const int row_w = W - 2 * M;
+    recipe_tile(row, ui_language == 1 ? row_w - TILE : 0,
+                (ROW_H - TILE) / 2, TILE, TILE, lib[i], false);
     lv_obj_t *n = text(row, lib[i].r.name, &inter_20b, hex(TEXT));
     lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(n, W - 2 * M - TILE - 80);
+    lv_obj_set_width(n, row_w - TILE - 80);
     if (ui_language == 1) {
       lv_obj_set_style_base_dir(n, LV_BASE_DIR_RTL, 0);
       lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_RIGHT, 0);
-      lv_obj_align(n, LV_ALIGN_TOP_RIGHT, -20, 18);
+      lv_obj_align(n, LV_ALIGN_TOP_LEFT, 20, 18);
     } else {
       lv_obj_set_pos(n, TILE + 20, 18);
     }
@@ -816,7 +818,7 @@ void build_recipe_list() {
     if (ui_language == 1) {
       lv_obj_set_style_base_dir(s, LV_BASE_DIR_LTR, 0);
       lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_RIGHT, 0);
-      lv_obj_align(s, LV_ALIGN_TOP_RIGHT, -20, 48);
+      lv_obj_align(s, LV_ALIGN_TOP_LEFT, 20, 48);
     } else {
       lv_obj_set_pos(s, TILE + 20, 48);
     }
