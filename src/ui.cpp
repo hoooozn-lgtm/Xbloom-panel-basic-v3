@@ -1349,10 +1349,11 @@ void set_keyboard_language(bool arabic) {
                         english_special_map, english_special_ctrl);
     lv_obj_set_style_text_font(te_keyboard, &inter_20, LV_PART_ITEMS);
   }
-  // The button matrix draws each key label through LVGL's text processor.
-  // Give the keyboard its own direction so Arabic key glyphs are shaped and
-  // laid out as RTL text; the input field direction alone does not affect keys.
-  lv_obj_set_style_base_dir(te_keyboard, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, LV_PART_MAIN);
+  // LVGL 9.1 button-matrix applies _lv_text_ap_proc() to every key label
+  // when LV_USE_ARABIC_PERSIAN_CHARS is enabled. Keep the matrix LTR so its
+  // button positions and existing key order do not get mirrored in Arabic;
+  // each one-letter Arabic key is shaped to its isolated presentation form.
+  lv_obj_set_style_base_dir(te_keyboard, LV_BASE_DIR_LTR, LV_PART_MAIN);
   lv_obj_set_style_text_align(te_keyboard, LV_TEXT_ALIGN_CENTER, LV_PART_ITEMS);
   update_text_entry_direction(arabic);
   te_render();
