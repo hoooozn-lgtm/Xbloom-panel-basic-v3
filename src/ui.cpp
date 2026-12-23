@@ -539,9 +539,16 @@ lv_obj_t *recipe_tile(lv_obj_t *parent, int x, int y, int w, int h, const PanelR
   lv_label_set_long_mode(top, LV_LABEL_LONG_DOT);
   lv_obj_set_width(top, w - 24);
   if (show_name) lv_obj_set_height(top, 2 * lv_font_get_line_height(&inter_20b));
-  lv_obj_set_pos(top, 12, 10);
+  if (ui_language == 1) {
+    lv_obj_set_style_base_dir(top, LV_BASE_DIR_RTL, 0);
+    lv_obj_set_style_text_align(top, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_align(top, LV_ALIGN_TOP_RIGHT, -12, 10);
+  } else {
+    lv_obj_set_pos(top, 12, 10);
+  }
   lv_obj_t *cup = cup_icon(t, p.r.cup_type, ink);
-  lv_obj_align(cup, LV_ALIGN_BOTTOM_LEFT, 12, -12);
+  lv_obj_align(cup, ui_language == 1 ? LV_ALIGN_BOTTOM_RIGHT : LV_ALIGN_BOTTOM_LEFT,
+               ui_language == 1 ? -12 : 12, -12);
   lv_obj_set_user_data(t, (void *)(uintptr_t)p.uid);
   return t;
 }
@@ -796,13 +803,27 @@ void build_recipe_list() {
     lv_obj_t *n = text(row, lib[i].r.name, &inter_20b, hex(TEXT));
     lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
     lv_obj_set_width(n, W - 2 * M - TILE - 80);
-    lv_obj_set_pos(n, TILE + 20, 18);
+    if (ui_language == 1) {
+      lv_obj_set_style_base_dir(n, LV_BASE_DIR_RTL, 0);
+      lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_RIGHT, 0);
+      lv_obj_align(n, LV_ALIGN_TOP_RIGHT, -20, 18);
+    } else {
+      lv_obj_set_pos(n, TILE + 20, 18);
+    }
     char buf[64];
     recipe_line(lib[i].r, buf, sizeof buf);
     lv_obj_t *s = text(row, buf, &inter_16, hex(MUTED));
-    lv_obj_set_pos(s, TILE + 20, 48);
-    lv_obj_t *chev = text(row, LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
-    lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -4, 0);
+    if (ui_language == 1) {
+      lv_obj_set_style_base_dir(s, LV_BASE_DIR_LTR, 0);
+      lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_RIGHT, 0);
+      lv_obj_align(s, LV_ALIGN_TOP_RIGHT, -20, 48);
+    } else {
+      lv_obj_set_pos(s, TILE + 20, 48);
+    }
+    lv_obj_t *chev = text(row, ui_language == 1 ? LV_SYMBOL_LEFT : LV_SYMBOL_RIGHT,
+                          &lv_font_montserrat_16, hex(0x48484A));
+    lv_obj_align(chev, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+                 ui_language == 1 ? 4 : -4, 0);
     if (lib[i].dirty && lib[i].kind != KIND_SEED && cloud::state() == cloud::Acct::SignedIn) {
       lv_obj_t *d = text(row, "Not saved to account", &inter_14, hex(0xE0A458));
       lv_obj_align(d, LV_ALIGN_RIGHT_MID, -28, 0);
@@ -1612,7 +1633,8 @@ void build_modal() {
 }
 
 // Detail layout: two columns under the back row.
-const int D_TOP = 92, D_LEFT_W = 360, D_RIGHT_X = M + D_LEFT_W + 24, D_RIGHT_W = W - M - D_RIGHT_X;
+const int D_TOP = 92, D_LEFT_W = 360, D_LEFT_X = ui_language == 1 ? W - M - D_LEFT_W : M;
+const int D_RIGHT_X = ui_language == 1 ? M : M + D_LEFT_W + 24, D_RIGHT_W = W - M - D_RIGHT_X;
 const int D_HDR_H = 160, D_STATS_Y = D_TOP + D_HDR_H + 12, D_STATS_H = 84;
 const int D_BTN_H = 96, D_BTN_Y = H - M - D_BTN_H;
 
@@ -1650,7 +1672,7 @@ void build_detail() {
   pressable(hb);
 
   // ---- header card ----
-  lv_obj_t *hdr = box(scr_detail, M, D_TOP, D_LEFT_W, D_HDR_H, bg, R_SM);
+  lv_obj_t *hdr = box(scr_detail, D_LEFT_X, D_TOP, D_LEFT_W, D_HDR_H, bg, R_SM);
   char n[4];
   snprintf(n, sizeof n, "%d", r.n_pours);
   lv_obj_t *num = text(hdr, n, &inter_120_bold, ghost);
@@ -1680,7 +1702,7 @@ void build_detail() {
   baseline_align(vol, LV_ALIGN_BOTTOM_LEFT, lv_obj_get_x(sep) + 14, 22);
 
   // ---- stats (Dose / Grind / RPM; live readings while brewing) ----
-  lv_obj_t *st = box(scr_detail, M, D_STATS_Y, D_LEFT_W, D_STATS_H, 0x2C2C2E, R_SM);
+  lv_obj_t *st = box(scr_detail, D_LEFT_X, D_STATS_Y, D_LEFT_W, D_STATS_H, 0x2C2C2E, R_SM);
   lv_obj_set_style_border_color(st, hex(0x3A3A3C), 0);
   lv_obj_set_style_border_width(st, 1, 0);
   for (int i = 0; i < 3; ++i) {
@@ -1692,14 +1714,14 @@ void build_detail() {
   }
 
   // ---- START pill + stop circle ----
-  d_start = box(scr_detail, M, D_BTN_Y, D_LEFT_W, D_BTN_H, bg, D_BTN_H / 2);
+  d_start = box(scr_detail, D_LEFT_X, D_BTN_Y, D_LEFT_W, D_BTN_H, bg, D_BTN_H / 2);
   d_start_icon = text(d_start, LV_SYMBOL_PLAY, &lv_font_montserrat_28, hex(BG_MOD));
   lv_obj_align(d_start_icon, LV_ALIGN_TOP_MID, 0, 16);
   d_start_lbl = text(d_start, "START", &inter_20b, hex(BG_MOD));
   baseline_align(d_start_lbl, LV_ALIGN_BOTTOM_MID, 0, 18);
   on_click(d_start, on_start);
   pressable(d_start);
-  d_stop = box(scr_detail, M + D_LEFT_W - D_BTN_H, D_BTN_Y, D_BTN_H, D_BTN_H, BG_MOD, LV_RADIUS_CIRCLE);
+  d_stop = box(scr_detail, ui_language == 1 ? D_LEFT_X : D_LEFT_X + D_LEFT_W - D_BTN_H, D_BTN_Y, D_BTN_H, D_BTN_H, BG_MOD, LV_RADIUS_CIRCLE);
   lv_obj_set_style_border_color(d_stop, hex(bg), 0);
   lv_obj_set_style_border_width(d_stop, 4, 0);
   lv_obj_center(text(d_stop, LV_SYMBOL_STOP, &lv_font_montserrat_28, hex(bg)));
@@ -1840,6 +1862,7 @@ void refresh_detail() {
   set_text(d_start_lbl, label);
   set_text(d_start_icon, icon);
   lv_obj_set_width(d_start, brewing ? D_LEFT_W - D_BTN_H - G : D_LEFT_W);
+  if (ui_language == 1) lv_obj_align(d_start, LV_ALIGN_TOP_RIGHT, -M, D_BTN_Y);
   show(d_stop, brewing);
   const bool usable = link == LinkState::Connected && !other_busy;
   set_opa(d_start, usable ? LV_OPA_COVER : LV_OPA_50);
@@ -2401,14 +2424,19 @@ void build_editor() {
   });
 
   // ---- left column: name, cup, dose / grind / rpm
-  const int lx = M, lw = 352, top = 96;
+  const int lw = 352, top = 96;
+  const int lx = ui_language == 1 ? W - M - lw : M;
   lv_obj_t *nm = box(scr_edit, lx, top, lw, 52, 0x1C1C1E, R_SM);
   ed_name = text(nm, "", &inter_20b, hex(TEXT));
   lv_label_set_long_mode(ed_name, LV_LABEL_LONG_DOT);
   lv_obj_set_width(ed_name, lw - 60);
-  lv_obj_align(ed_name, LV_ALIGN_LEFT_MID, 16, 0);
+  lv_obj_align(ed_name, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID,
+               ui_language == 1 ? -52 : 16, 0);
+  lv_obj_set_style_base_dir(ed_name, ui_language == 1 ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
+  lv_obj_set_style_text_align(ed_name, ui_language == 1 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   lv_obj_t *pen = text(nm, LV_SYMBOL_EDIT, &lv_font_montserrat_16, hex(MUTED));
-  lv_obj_align(pen, LV_ALIGN_RIGHT_MID, -16, 0);
+  lv_obj_align(pen, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+               ui_language == 1 ? 16 : -16, 0);
   pressable(nm);
   on_click(nm, [](lv_event_t *) {
     open_text_entry("Recipe name", ed.r.name, "Name", false, "Done", scr_edit, [](const char *t) {
@@ -2437,7 +2465,8 @@ void build_editor() {
   stepper(scr_edit, lx, sy + 2 * (sh + 8), lw, sh, "RPM", F_RPM);
 
   // ---- right column: pours
-  const int rx = lx + lw + 24, rw = W - M - rx;
+  const int rw = W - 2 * M - lw - 24;
+  const int rx = ui_language == 1 ? M : lx + lw + 24;
   ed_chips = group(scr_edit, rx, top, rw, 40);
   const int hw = (rw - 8) / 2, py = top + 48;
   stepper(scr_edit, rx, py, hw, sh, "Volume", F_VOL);
@@ -2450,9 +2479,11 @@ void build_editor() {
   for (int i = 0; i < 3; ++i) {
     ed_pat_btn[i] = box(scr_edit, rx + i * (pw + 6), pyy, pw, 44, 0x1C1C1E, 12);
     lv_obj_t *ic = pattern_icon(ed_pat_btn[i], order[i], 20, hex(0xDDDDDD));
-    lv_obj_align(ic, LV_ALIGN_LEFT_MID, 10, 0);
+    lv_obj_align(ic, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID,
+                 ui_language == 1 ? -10 : 10, 0);
     lv_obj_t *l = text(ed_pat_btn[i], pn[i], &inter_14, hex(MUTED));
-    lv_obj_align(l, LV_ALIGN_LEFT_MID, 36, 0);
+    lv_obj_align(l, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID,
+                 ui_language == 1 ? -36 : 36, 0);
     pressable(ed_pat_btn[i]);
     on_click(ed_pat_btn[i], [](lv_event_t *e) {
       ed.r.pours[ed_pour].pattern = (uint8_t)(intptr_t)lv_event_get_user_data(e);
