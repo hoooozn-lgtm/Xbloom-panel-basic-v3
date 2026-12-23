@@ -110,7 +110,7 @@ const char *tr(const char *s) {
     {"Grind size", "درجة الطحن"},
     {"Coffee to water ratio", "نسبة القهوة إلى الماء"},
     {"Rotation per minute", "سرعة الدوران"},
-    {"Sync now", "مزامنة الآن"},
+    {"Sync now", "Sync Now"},
     {"Syncing...", "جار المزامنة..."},
     {"Synced", "تمت المزامنة"},
     {"Connected", "متصل"},
@@ -1010,7 +1010,7 @@ void build_settings_page(lv_obj_t *page) {
     net::set_pref_clock(lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED));
   });
   lv_obj_t *rsl = row(c2, 1, rh, "Sleep after", nullptr, nullptr);
-  st_sleep_dd = dropdown(rsl, tr("1 min\n3 min\n5 min\n10 min\nNever"), [](lv_event_t *e) {
+  st_sleep_dd = dropdown(rsl, "1 min\n3 min\n5 min\n10 min\nNever", [](lv_event_t *e) {
     static const int opts[] = {1, 3, 5, 10, 0};
     net::set_pref_sleep_min(opts[lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 5]);
   });
