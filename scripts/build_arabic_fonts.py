@@ -59,10 +59,11 @@ ARABIC_KEYBOARD_CHARS = {
     0x0649,  # ى
     0x064A,  # ي
 }
-REQUIRED_ARABIC = ARABIC_KEYBOARD_CHARS | {
-    *range(0xFE80, 0xFE90),
-    *range(0xFEF5, 0xFEFD),
-}
+# LVGL 9.1 can emit contextual Arabic presentation forms across the full
+# Arabic Presentation Forms-B letter block, not only isolated forms and
+# lam-alef ligatures. Validate the complete block to prevent missing-glyph
+# boxes in initial, medial, final, and isolated positions.
+REQUIRED_ARABIC = ARABIC_KEYBOARD_CHARS | set(range(0xFE80, 0xFEFD))
 
 def cmap_of(font):
     cmap = set()
