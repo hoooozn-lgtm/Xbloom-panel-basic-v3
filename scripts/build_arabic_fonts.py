@@ -46,13 +46,21 @@ def main():
     if not {"wght", "slnt"}.issubset(axes):
         raise SystemExit(f"Unexpected Cairo variable axes: {sorted(axes)}")
 
-    missing = sorted(REQUIRED_ARABIC - cmap_of(variable))
+    cairo_cmap = cmap_of(variable)
     fallback = TTFont(NOTO_SOURCE)
-    fallback_missing = sorted(set(missing) - cmap_of(fallback))
-    if fallback_missing:
-        formatted = ", ".join(f"U+{cp:04X}" for cp in fallback_missing)
-        raise SystemExit(f"Arabic fallback is missing required presentation glyphs: {formatted}")
-    print("Cairo missing presentation forms (Noto fallback only): " +
+    fallback_cmap = cmap_of(fallback)
+
+    # LVGL 9.1 Arabic shaping emits contextual presentation-form codepoints.
+    # Checking only a handful of required forms is insufficient: a word can
+    # still contain an unsupported medial/final glyph and render as a box.
+    required_missing = sorted(REQUIRED_ARABIC - cairo_cmap - fallback_cmap)
+    if required_missing:
+        formatted = ", ".join(f"U+{cp:04X}" for cp in required_missing)
+        raise SystemExit(f"Arabic fonts are missing required glyphs: {formatted}")
+
+    presentation_forms = set(range(0xFE80, 0xFEFD))
+    missing = sorted((presentation_forms & fallback_cmap) - cairo_cmap)
+    print("Noto fallback presentation forms merged: " +
           (", ".join(f"U+{cp:04X}" for cp in missing) if missing else "none"))
 
     with tempfile.TemporaryDirectory() as tmp:
