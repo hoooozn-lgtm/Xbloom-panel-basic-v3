@@ -1163,7 +1163,7 @@ static const char *english_special_map[] = {
 };
 static const lv_buttonmatrix_ctrl_t english_special_ctrl[] = {
   1,1,1,1,1,1,1,1,1,1,2,
-  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, 1,1,1,1,1,1,1,1,1,1,1,1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, 1,1,1,1,1,1,1,1,1,1,1,
   1,1,1,1,1,1,1,1,1,1,1,1,
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
   2,6,2,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
