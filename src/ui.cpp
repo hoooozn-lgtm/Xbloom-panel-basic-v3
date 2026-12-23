@@ -1656,7 +1656,7 @@ const int D_TOP = 92, D_LEFT_W = 360;
 // capture the default English language before Preferences are loaded.
 int detail_left_x() { return ui_language == 1 ? W - M - D_LEFT_W : M; }
 int detail_right_x() { return ui_language == 1 ? M : M + D_LEFT_W + 24; }
-int detail_right_w() { return W - M - detail_right_x(); }
+int detail_right_w() { return W - 2 * M - D_LEFT_W - 24; }
 const int D_HDR_H = 160, D_STATS_Y = D_TOP + D_HDR_H + 12, D_STATS_H = 84;
 const int D_BTN_H = 96, D_BTN_Y = H - M - D_BTN_H;
 
