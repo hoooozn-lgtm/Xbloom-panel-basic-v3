@@ -2800,6 +2800,8 @@ void handle(const UiEvent &e) {
 // ============================================================================
 namespace ui {
 
+const char *translate(const char *text) { return tr(text); }
+
 void begin() {
   storage::begin();
   load_language();
