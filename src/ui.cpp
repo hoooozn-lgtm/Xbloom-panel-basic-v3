@@ -1127,23 +1127,61 @@ bool te_input_arabic = false;
 lv_obj_t *te_back_to = nullptr, *te_show_btn, *te_action_lbl;
 lv_obj_t *te_keyboard = nullptr;
 
+// Keyboard maps keep the video layout while using readable ASCII action labels.
+// This avoids missing icon-glyph boxes in both language layouts.
+static const char *english_lower_map[] = {
+  "1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "DEL", "\n",
+  "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", "ENTER", "\n",
+  "_", "-", "z", "x", "c", "v", "b", "n", "m", ".", ",", ":", "\n",
+  "CANCEL", "أب", "LEFT", " ", "RIGHT", "JOIN", ""
+};
+static const lv_buttonmatrix_ctrl_t english_lower_ctrl[] = {
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, 4,4,4,4,4,4,4,4,4,4,7,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 6, 3,3,3,3,3,3,3,3,3,7,
+  1,1,1,1,1,1,1,1,1,1,1,1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+  2,6,2,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+};
+static const char *english_upper_map[] = {
+  "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "DEL", "\n",
+  "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", "ENTER", "\n",
+  "_", "-", "Z", "X", "C", "V", "B", "N", "M", ".", ",", ":", "\n",
+  "CANCEL", "أب", "LEFT", " ", "RIGHT", "JOIN", ""
+};
+static const lv_buttonmatrix_ctrl_t english_upper_ctrl[] = {
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, 4,4,4,4,4,4,4,4,4,4,7,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 6, 3,3,3,3,3,3,3,3,3,7,
+  1,1,1,1,1,1,1,1,1,1,1,1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+  2,6,2,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+};
+static const char *english_special_map[] = {
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\n",
+  "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
+  "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
+  "CANCEL", "أب", "LEFT", " ", "RIGHT", "JOIN", ""
+};
+static const lv_buttonmatrix_ctrl_t english_special_ctrl[] = {
+  1,1,1,1,1,1,1,1,1,1,2,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, 1,1,1,1,1,1,1,1,1,1,1,1,
+  1,1,1,1,1,1,1,1,1,1,1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+  2,6,2,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+};
 static const char *arabic_keyboard_map[] = {
   "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "DEL", "\n",
-  "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", LV_SYMBOL_BACKSPACE, "\n",
+  "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", "DEL", "\n",
   "ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د", "أ", "إ", "ئ", "\n",
   "CANCEL", "abc", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5,
-  4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-  7,
-  4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 7,
-  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  4,4,4,4,4,4,4,4,4,4,4,7,
+  4,4,4,4,4,4,4,4,4,4,4,7,
+  1,1,1,1,1,1,1,1,1,1,1,1,1,
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
-  2, 6, 2, 3, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+  2,6,2,3,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
 };
-bool arabic_keyboard_map_applied = false;
-
 void update_text_entry_direction(bool arabic) {
   lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(pw_ta, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
@@ -1154,15 +1192,18 @@ void set_keyboard_language(bool arabic) {
   arabic = arabic && te_allow_arabic;
   te_input_arabic = arabic;
   if (arabic) {
-    // Select the mode first, then apply our custom map so set_mode cannot
-    // replace it with LVGL's stock Arabic layout.
     lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC);
     lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC,
                         arabic_keyboard_map, arabic_keyboard_ctrl_map);
-    arabic_keyboard_map_applied = true;
     lv_obj_set_style_text_font(te_keyboard, &font_cairo_arabic_20, LV_PART_ITEMS);
   } else {
     lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
+    lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER,
+                        english_lower_map, english_lower_ctrl);
+    lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_TEXT_UPPER,
+                        english_upper_map, english_upper_ctrl);
+    lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_SPECIAL,
+                        english_special_map, english_special_ctrl);
     lv_obj_set_style_text_font(te_keyboard, &lv_font_montserrat_20, LV_PART_ITEMS);
   }
   update_text_entry_direction(arabic);
@@ -1230,6 +1271,16 @@ void build_text_entry() {
 
     if (strcmp(key, "abc") == 0) { set_keyboard_language(false); return; }
     if (strcmp(key, "أب") == 0) { if (te_allow_arabic) set_keyboard_language(true); return; }
+    if (strcmp(key, "ABC") == 0) {
+      lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_UPPER);
+      lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, english_upper_map, english_upper_ctrl);
+      return;
+    }
+    if (strcmp(key, "1#") == 0) {
+      lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_SPECIAL);
+      lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, english_special_map, english_special_ctrl);
+      return;
+    }
     if (strcmp(key, "DEL") == 0) { lv_textarea_delete_char(pw_ta); return; }
     if (strcmp(key, "LEFT") == 0) { lv_textarea_cursor_left(pw_ta); return; }
     if (strcmp(key, "RIGHT") == 0) { lv_textarea_cursor_right(pw_ta); return; }
