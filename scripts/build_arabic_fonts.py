@@ -103,24 +103,25 @@ def validate_keyboard_labels():
     if not re.search(r"^\s*#define\s+LV_USE_ARABIC_PERSIAN_CHARS\s+1\s*$", lv_conf, re.MULTILINE):
         raise SystemExit("LVGL Arabic/Persian contextual shaping is not enabled")
 
-    # Button-matrix labels need their own RTL base direction; the input
-    # field's direction alone does not control Arabic key-label shaping.
+    # LVGL 9.1's button-matrix calls _lv_text_ap_proc() for every key label
+    # under LV_USE_ARABIC_PERSIAN_CHARS. Keep the matrix LTR to preserve the
+    # existing physical key order; the input field alone uses RTL for Arabic.
     direction_block = re.search(
         r"void set_keyboard_language\(bool arabic\)\s*\{(.*?)\n\}",
         ui_source,
         re.DOTALL,
     )
     if not direction_block or not re.search(
-        r"lv_obj_set_style_base_dir\(te_keyboard,\s*arabic\s*\?\s*LV_BASE_DIR_RTL\s*:\s*LV_BASE_DIR_LTR,\s*LV_PART_MAIN\)",
+        r"lv_obj_set_style_base_dir\(te_keyboard,\s*LV_BASE_DIR_LTR,\s*LV_PART_MAIN\)",
         direction_block.group(1),
     ):
-        raise SystemExit("Keyboard button matrix does not switch RTL/LTR base direction")
+        raise SystemExit("Keyboard matrix must stay LTR to preserve key positions")
     if "LV_TEXT_ALIGN_CENTER, LV_PART_ITEMS" not in direction_block.group(1):
         raise SystemExit("Keyboard key labels are not explicitly centered")
 
     print(f"Arabic keyboard labels validated: {len(keyboard_chars)} source characters")
-    print("LVGL Arabic/Persian contextual shaping: enabled")
-    print("Keyboard button-matrix RTL/LTR direction and centered key labels: validated")
+    print("LVGL button-matrix Arabic presentation-form processing: enabled")
+    print("Existing key order and centered key labels: validated")
 
 def main():
     validate_keyboard_labels()
