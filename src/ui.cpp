@@ -1635,8 +1635,12 @@ void build_modal() {
 }
 
 // Detail layout: two columns under the back row.
-const int D_TOP = 92, D_LEFT_W = 360, D_LEFT_X = ui_language == 1 ? W - M - D_LEFT_W : M;
-const int D_RIGHT_X = ui_language == 1 ? M : M + D_LEFT_W + 24, D_RIGHT_W = W - M - D_RIGHT_X;
+const int D_TOP = 92, D_LEFT_W = 360;
+// Resolve these positions after load_language(): namespace-scope constants would
+// capture the default English language before Preferences are loaded.
+int detail_left_x() { return ui_language == 1 ? W - M - D_LEFT_W : M; }
+int detail_right_x() { return ui_language == 1 ? M : M + D_LEFT_W + 24; }
+int detail_right_w() { return W - M - detail_right_x(); }
 const int D_HDR_H = 160, D_STATS_Y = D_TOP + D_HDR_H + 12, D_STATS_H = 84;
 const int D_BTN_H = 96, D_BTN_Y = H - M - D_BTN_H;
 
@@ -1674,7 +1678,7 @@ void build_detail() {
   pressable(hb);
 
   // ---- header card ----
-  lv_obj_t *hdr = box(scr_detail, D_LEFT_X, D_TOP, D_LEFT_W, D_HDR_H, bg, R_SM);
+  lv_obj_t *hdr = box(scr_detail, detail_left_x(), D_TOP, D_LEFT_W, D_HDR_H, bg, R_SM);
   char n[4];
   snprintf(n, sizeof n, "%d", r.n_pours);
   lv_obj_t *num = text(hdr, n, &inter_120_bold, ghost);
@@ -1714,7 +1718,7 @@ void build_detail() {
                  ui_language == 1 ? lv_obj_get_x(sep) - 14 : lv_obj_get_x(sep) + 14, 22);
 
   // ---- stats (Dose / Grind / RPM; live readings while brewing) ----
-  lv_obj_t *st = box(scr_detail, D_LEFT_X, D_STATS_Y, D_LEFT_W, D_STATS_H, 0x2C2C2E, R_SM);
+  lv_obj_t *st = box(scr_detail, detail_left_x(), D_STATS_Y, D_LEFT_W, D_STATS_H, 0x2C2C2E, R_SM);
   lv_obj_set_style_border_color(st, hex(0x3A3A3C), 0);
   lv_obj_set_style_border_width(st, 1, 0);
   for (int i = 0; i < 3; ++i) {
@@ -1726,14 +1730,14 @@ void build_detail() {
   }
 
   // ---- START pill + stop circle ----
-  d_start = box(scr_detail, D_LEFT_X, D_BTN_Y, D_LEFT_W, D_BTN_H, bg, D_BTN_H / 2);
+  d_start = box(scr_detail, detail_left_x(), D_BTN_Y, D_LEFT_W, D_BTN_H, bg, D_BTN_H / 2);
   d_start_icon = text(d_start, LV_SYMBOL_PLAY, &lv_font_montserrat_28, hex(BG_MOD));
   lv_obj_align(d_start_icon, LV_ALIGN_TOP_MID, 0, 16);
   d_start_lbl = text(d_start, "START", &inter_20b, hex(BG_MOD));
   baseline_align(d_start_lbl, LV_ALIGN_BOTTOM_MID, 0, 18);
   on_click(d_start, on_start);
   pressable(d_start);
-  d_stop = box(scr_detail, D_LEFT_X + D_LEFT_W - D_BTN_H, D_BTN_Y, D_BTN_H, D_BTN_H, BG_MOD, LV_RADIUS_CIRCLE);
+  d_stop = box(scr_detail, detail_left_x() + D_LEFT_W - D_BTN_H, D_BTN_Y, D_BTN_H, D_BTN_H, BG_MOD, LV_RADIUS_CIRCLE);
   lv_obj_set_style_border_color(d_stop, hex(bg), 0);
   lv_obj_set_style_border_width(d_stop, 4, 0);
   lv_obj_center(text(d_stop, LV_SYMBOL_STOP, &lv_font_montserrat_28, hex(bg)));
@@ -1742,13 +1746,13 @@ void build_detail() {
 
   // ---- pours chart ----
   lv_obj_t *pt = text(scr_detail, "Pours", &inter_26b, hex(TEXT));
-  lv_obj_set_pos(pt, D_RIGHT_X, D_TOP - 4);
+  lv_obj_set_pos(pt, detail_right_x(), D_TOP - 4);
   const int ch_y = D_TOP + 44, ch_h = H - M - ch_y;
-  lv_obj_t *chart = group(scr_detail, D_RIGHT_X, ch_y, D_RIGHT_W, ch_h);
+  lv_obj_t *chart = group(scr_detail, detail_right_x(), ch_y, detail_right_w(), ch_h);
   double maxv = 1;
   for (int i = 0; i < r.n_pours; ++i) maxv = fmax(maxv, r.pours[i].volume_ml);
   d_ncols = r.n_pours;
-  const int gap = 6, cw = (D_RIGHT_W - gap * (r.n_pours - 1)) / r.n_pours;
+  const int gap = 6, cw = (detail_right_w() - gap * (r.n_pours - 1)) / r.n_pours;
   const int base = ch_h - 104, bar_max = base - 40;  // room for the value label above
   const bool narrow = cw < 70;
   double cum = 0;
@@ -1874,7 +1878,7 @@ void refresh_detail() {
   set_text(d_start_lbl, label);
   set_text(d_start_icon, icon);
   lv_obj_set_width(d_start, brewing ? D_LEFT_W - D_BTN_H - G : D_LEFT_W);
-  lv_obj_set_pos(d_start, D_LEFT_X, D_BTN_Y);
+  lv_obj_set_pos(d_start, detail_left_x(), D_BTN_Y);
   show(d_stop, brewing);
   const bool usable = link == LinkState::Connected && !other_busy;
   set_opa(d_start, usable ? LV_OPA_COVER : LV_OPA_50);
@@ -1950,7 +1954,7 @@ void build_grinder() {
                if (rel) post(BleCmdType::GrinderEnter, g_size, g_rpm);
              });
   const int d = 136;
-  round_button(scr_grinder, MOD_RIGHT_X + (MOD_RIGHT_W - d) / 2, MOD_TOP + (MOD_BOTTOM - MOD_TOP - d) / 2, d,
+  round_button(scr_grinder, MOdetail_right_x() + (MOdetail_right_w() - d) / 2, MOD_TOP + (MOD_BOTTOM - MOD_TOP - d) / 2, d,
                LV_SYMBOL_PLAY, &lv_font_montserrat_28, &gr_play_icon, [](lv_event_t *) {
                  if (link != LinkState::Connected) return show_toast("Not connected to the xBloom");
                  const bool start = !grinding;
@@ -2006,7 +2010,7 @@ void build_brewer() {
   const char *names[3] = {"Centered", "Circular", "Spiral"};
   const int bh = 56, bgap = 12;
   for (int i = 0; i < 3; ++i) {
-    pat_btn[i] = option_button(scr_brewer, MOD_RIGHT_X, MOD_TOP + i * (bh + bgap), MOD_RIGHT_W, bh);
+    pat_btn[i] = option_button(scr_brewer, MOdetail_right_x(), MOD_TOP + i * (bh + bgap), MOdetail_right_w(), bh);
     lv_obj_t *ic = pattern_icon(pat_btn[i], order[i], 28, hex(0xDDDDDD));
     lv_obj_align(ic, LV_ALIGN_LEFT_MID, 16, 0);
     pat_lbl[i] = text(pat_btn[i], names[i], &inter_20b, hex(0xBBBBBB));
@@ -2016,7 +2020,7 @@ void build_brewer() {
   }
   set_pattern(b_pattern, false);
   const int d = 100;
-  round_button(scr_brewer, MOD_RIGHT_X + (MOD_RIGHT_W - d) / 2, MOD_BOTTOM - d, d, LV_SYMBOL_PLAY,
+  round_button(scr_brewer, MOdetail_right_x() + (MOdetail_right_w() - d) / 2, MOD_BOTTOM - d, d, LV_SYMBOL_PLAY,
                &lv_font_montserrat_28, &br_play_icon, [](lv_event_t *) {
                  if (link != LinkState::Connected) return show_toast("Not connected to the xBloom");
                  const bool start = !pouring;
@@ -2086,13 +2090,13 @@ void build_scale() {
   const char *u[3] = {"g", "oz", "ml"};
   const int bh = 60, bgap = 12;
   for (int i = 0; i < 3; ++i) {
-    unit_btn[i] = option_button(scr_scale, MOD_RIGHT_X, MOD_TOP + i * (bh + bgap), MOD_RIGHT_W, bh);
+    unit_btn[i] = option_button(scr_scale, MOdetail_right_x(), MOD_TOP + i * (bh + bgap), MOdetail_right_w(), bh);
     lv_obj_center(text(unit_btn[i], u[i], &inter_26b, hex(0xDDDDDD)));
     on_click(unit_btn[i], [](lv_event_t *e) { set_unit((int)(intptr_t)lv_event_get_user_data(e), true); },
              (void *)(intptr_t)i);
   }
   const int d = 88;
-  round_button(scr_scale, MOD_RIGHT_X + (MOD_RIGHT_W - d) / 2, MOD_BOTTOM - d, d, "T", &inter_34b, nullptr,
+  round_button(scr_scale, MOdetail_right_x() + (MOdetail_right_w() - d) / 2, MOD_BOTTOM - d, d, "T", &inter_34b, nullptr,
                [](lv_event_t *) { post(BleCmdType::Tare); });
   set_unit(0, false);
 }
