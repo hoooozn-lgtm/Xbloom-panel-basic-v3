@@ -1733,7 +1733,7 @@ void build_detail() {
   baseline_align(d_start_lbl, LV_ALIGN_BOTTOM_MID, 0, 18);
   on_click(d_start, on_start);
   pressable(d_start);
-  d_stop = box(scr_detail, ui_language == 1 ? D_LEFT_X : D_LEFT_X + D_LEFT_W - D_BTN_H, D_BTN_Y, D_BTN_H, D_BTN_H, BG_MOD, LV_RADIUS_CIRCLE);
+  d_stop = box(scr_detail, D_LEFT_X + D_LEFT_W - D_BTN_H, D_BTN_Y, D_BTN_H, D_BTN_H, BG_MOD, LV_RADIUS_CIRCLE);
   lv_obj_set_style_border_color(d_stop, hex(bg), 0);
   lv_obj_set_style_border_width(d_stop, 4, 0);
   lv_obj_center(text(d_stop, LV_SYMBOL_STOP, &lv_font_montserrat_28, hex(bg)));
@@ -1874,7 +1874,7 @@ void refresh_detail() {
   set_text(d_start_lbl, label);
   set_text(d_start_icon, icon);
   lv_obj_set_width(d_start, brewing ? D_LEFT_W - D_BTN_H - G : D_LEFT_W);
-  if (ui_language == 1) lv_obj_align(d_start, LV_ALIGN_TOP_RIGHT, -M, D_BTN_Y);
+  lv_obj_set_pos(d_start, D_LEFT_X, D_BTN_Y);
   show(d_stop, brewing);
   const bool usable = link == LinkState::Connected && !other_busy;
   set_opa(d_start, usable ? LV_OPA_COVER : LV_OPA_50);
