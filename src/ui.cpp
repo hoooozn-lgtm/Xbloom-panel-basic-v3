@@ -1954,7 +1954,7 @@ void build_grinder() {
                if (rel) post(BleCmdType::GrinderEnter, g_size, g_rpm);
              });
   const int d = 136;
-  round_button(scr_grinder, MOdetail_right_x() + (MOdetail_right_w() - d) / 2, MOD_TOP + (MOD_BOTTOM - MOD_TOP - d) / 2, d,
+  round_button(scr_grinder, MOD_RIGHT_X + (MOD_RIGHT_W - d) / 2, MOD_TOP + (MOD_BOTTOM - MOD_TOP - d) / 2, d,
                LV_SYMBOL_PLAY, &lv_font_montserrat_28, &gr_play_icon, [](lv_event_t *) {
                  if (link != LinkState::Connected) return show_toast("Not connected to the xBloom");
                  const bool start = !grinding;
@@ -2010,7 +2010,7 @@ void build_brewer() {
   const char *names[3] = {"Centered", "Circular", "Spiral"};
   const int bh = 56, bgap = 12;
   for (int i = 0; i < 3; ++i) {
-    pat_btn[i] = option_button(scr_brewer, MOdetail_right_x(), MOD_TOP + i * (bh + bgap), MOdetail_right_w(), bh);
+    pat_btn[i] = option_button(scr_brewer, MOD_RIGHT_X, MOD_TOP + i * (bh + bgap), MOD_RIGHT_W, bh);
     lv_obj_t *ic = pattern_icon(pat_btn[i], order[i], 28, hex(0xDDDDDD));
     lv_obj_align(ic, LV_ALIGN_LEFT_MID, 16, 0);
     pat_lbl[i] = text(pat_btn[i], names[i], &inter_20b, hex(0xBBBBBB));
@@ -2020,7 +2020,7 @@ void build_brewer() {
   }
   set_pattern(b_pattern, false);
   const int d = 100;
-  round_button(scr_brewer, MOdetail_right_x() + (MOdetail_right_w() - d) / 2, MOD_BOTTOM - d, d, LV_SYMBOL_PLAY,
+  round_button(scr_brewer, MOD_RIGHT_X + (MOD_RIGHT_W - d) / 2, MOD_BOTTOM - d, d, LV_SYMBOL_PLAY,
                &lv_font_montserrat_28, &br_play_icon, [](lv_event_t *) {
                  if (link != LinkState::Connected) return show_toast("Not connected to the xBloom");
                  const bool start = !pouring;
@@ -2090,13 +2090,13 @@ void build_scale() {
   const char *u[3] = {"g", "oz", "ml"};
   const int bh = 60, bgap = 12;
   for (int i = 0; i < 3; ++i) {
-    unit_btn[i] = option_button(scr_scale, MOdetail_right_x(), MOD_TOP + i * (bh + bgap), MOdetail_right_w(), bh);
+    unit_btn[i] = option_button(scr_scale, MOD_RIGHT_X, MOD_TOP + i * (bh + bgap), MOD_RIGHT_W, bh);
     lv_obj_center(text(unit_btn[i], u[i], &inter_26b, hex(0xDDDDDD)));
     on_click(unit_btn[i], [](lv_event_t *e) { set_unit((int)(intptr_t)lv_event_get_user_data(e), true); },
              (void *)(intptr_t)i);
   }
   const int d = 88;
-  round_button(scr_scale, MOdetail_right_x() + (MOdetail_right_w() - d) / 2, MOD_BOTTOM - d, d, "T", &inter_34b, nullptr,
+  round_button(scr_scale, MOD_RIGHT_X + (MOD_RIGHT_W - d) / 2, MOD_BOTTOM - d, d, "T", &inter_34b, nullptr,
                [](lv_event_t *) { post(BleCmdType::Tare); });
   set_unit(0, false);
 }
