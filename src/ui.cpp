@@ -1204,7 +1204,7 @@ void set_keyboard_language(bool arabic) {
                         english_upper_map, english_upper_ctrl);
     lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_SPECIAL,
                         english_special_map, english_special_ctrl);
-    lv_obj_set_style_text_font(te_keyboard, &lv_font_montserrat_20, LV_PART_ITEMS);
+    lv_obj_set_style_text_font(te_keyboard, &font_cairo_arabic_20, LV_PART_ITEMS);
   }
   update_text_entry_direction(arabic);
 }
