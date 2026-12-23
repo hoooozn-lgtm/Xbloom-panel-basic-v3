@@ -1218,13 +1218,15 @@ void build_text_entry() {
   lv_obj_set_style_border_width(te_keyboard, 0, LV_PART_ITEMS);
   lv_obj_set_style_shadow_width(te_keyboard, 0, LV_PART_ITEMS);
   lv_obj_add_event_cb(te_keyboard, te_submit, LV_EVENT_READY, nullptr);
+  // The lower "abc" key is the language switch; no floating globe button
+  // or long-press gesture is used.
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *e) {
-    if (lv_event_get_code(e) != LV_EVENT_LONG_PRESSED || !te_allow_arabic) return;
+    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED || !te_allow_arabic) return;
     lv_obj_t *kb = (lv_obj_t *)lv_event_get_target(e);
-    uint32_t id = lv_buttonmatrix_get_selected_button(kb);
+    const uint32_t id = lv_buttonmatrix_get_selected_button(kb);
     const char *key = lv_buttonmatrix_get_button_text(kb, id);
-    if (key && strcmp(key, " ") == 0) set_keyboard_language(!te_input_arabic);
-  }, LV_EVENT_LONG_PRESSED, nullptr);
+    if (key && strcmp(key, "abc") == 0) set_keyboard_language(false);
+  }, LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, LV_EVENT_CANCEL, nullptr);
 }
 void open_text_entry(const char *title, const char *initial, const char *placeholder, bool secret,
