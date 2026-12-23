@@ -1276,7 +1276,7 @@ static const char *english_lower_map[] = {
   "1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "DEL", "\n",
   "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", "ENTER", "\n",
   "_", "-", "z", "x", "c", "v", "b", "n", "m", ".", ",", ":", "\n",
-  "CANCEL", "أب", "LEFT", " ", "RIGHT", "JOIN", ""
+  "CANCEL", "AR", "LEFT", " ", "RIGHT", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t english_lower_ctrl[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, 4,4,4,4,4,4,4,4,4,4,7,
@@ -1289,7 +1289,7 @@ static const char *english_upper_map[] = {
   "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "DEL", "\n",
   "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", "ENTER", "\n",
   "_", "-", "Z", "X", "C", "V", "B", "N", "M", ".", ",", ":", "\n",
-  "CANCEL", "أب", "LEFT", " ", "RIGHT", "JOIN", ""
+  "CANCEL", "AR", "LEFT", " ", "RIGHT", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t english_upper_ctrl[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, 4,4,4,4,4,4,4,4,4,4,7,
@@ -1302,7 +1302,7 @@ static const char *english_special_map[] = {
   "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\n",
   "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
   "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
-  "CANCEL", "أب", "LEFT", " ", "RIGHT", "JOIN", ""
+  "CANCEL", "AR", "LEFT", " ", "RIGHT", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t english_special_ctrl[] = {
   1,1,1,1,1,1,1,1,1,1,2,
@@ -1415,7 +1415,7 @@ void build_text_entry() {
     const char *key = lv_buttonmatrix_get_button_text(kb, id);
     if (!key) return;
     if (strcmp(key, "abc") == 0) { set_keyboard_language(false); return; }
-    if (strcmp(key, "أب") == 0) { if (te_allow_arabic) set_keyboard_language(true); return; }
+    if (strcmp(key, "AR") == 0) { if (te_allow_arabic) set_keyboard_language(true); return; }
     if (strcmp(key, "ABC") == 0) {
       lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_UPPER);
       lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, english_upper_map, english_upper_ctrl);
