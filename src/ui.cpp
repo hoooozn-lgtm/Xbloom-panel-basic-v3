@@ -121,8 +121,39 @@ const char *tr(const char *s) {
     {"White\\nBlue\\nBrown", "أبيض\\nأزرق\\nبني"},
     {"Bloom", "التزهير"},
     {"Starter", "مبدئية"},
+    {"Not yet", "لم تتم المزامنة بعد"},
+    {"Password", "كلمة المرور"},
+    {"xBloom password", "كلمة مرور xBloom"},
+    {"READY", "جاهز"},
+    {"STARTING", "جار البدء"},
+    {"BUSY", "مشغول"},
+    {"Moka Pot", "موكا"},
+    {"Pourover\\nCoffee Maker", "آلة تحضير القهوة المقطرة"},
+    {"French Press", "فرنش برس"},
+    {"Cold Brew", "قهوة باردة"},
+    {"Edits sync both ways.", "تتم مزامنة التعديلات في الاتجاهين."},
   };
   for (const auto &p : words) if (strcmp(s, p.en) == 0) return p.ar;
+  if (strncmp(s, "Installed version ", 18) == 0) {
+    static char formatted[96];
+    snprintf(formatted, sizeof(formatted), "الإصدار المثبت %s", s + 18);
+    return formatted;
+  }
+  if (strncmp(s, "Join \"", 6) == 0) {
+    static char formatted[96];
+    snprintf(formatted, sizeof(formatted), "اتصال بشبكة %s", s + 5);
+    return formatted;
+  }
+  if (strncmp(s, "Saved on the panel, but not to your account: ", 45) == 0) {
+    static char formatted[192];
+    snprintf(formatted, sizeof(formatted), "حفظت على الشاشة، لكن لم تحفظ في حسابك: %s", s + 45);
+    return formatted;
+  }
+  if (strncmp(s, "Couldn't delete it from your account: ", 38) == 0) {
+    static char formatted[192];
+    snprintf(formatted, sizeof(formatted), "تعذر حذفها من حسابك: %s", s + 38);
+    return formatted;
+  }
   return s;
 }
 
