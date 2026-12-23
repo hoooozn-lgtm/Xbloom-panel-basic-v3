@@ -1,7 +1,7 @@
 #pragma once
 
 namespace ui {
-const char *translate(const char *text); // translate user-facing UI copy for auxiliary screens
+void set_label_text(void *label, const char *text); // translate and render user-facing text with the correct Arabic font
 void begin();  // build the screens
 void tick();   // call from loop(): applies Bluetooth and network events to the screen
 
