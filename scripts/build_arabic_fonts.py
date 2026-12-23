@@ -106,12 +106,12 @@ def validate_keyboard_labels():
     # Button-matrix labels need their own RTL base direction; the input
     # field's direction alone does not control Arabic key-label shaping.
     direction_block = re.search(
-        r"void set_keyboard_language\\(bool arabic\\)\\s*\\{(.*?)\\n\\}",
+        r"void set_keyboard_language\(bool arabic\)\s*\{(.*?)\n\}",
         ui_source,
         re.DOTALL,
     )
     if not direction_block or not re.search(
-        r"lv_obj_set_style_base_dir\\(te_keyboard,\\s*arabic\\s*\\?\\s*LV_BASE_DIR_RTL\\s*:\\s*LV_BASE_DIR_LTR,\\s*LV_PART_MAIN\\)",
+        r"lv_obj_set_style_base_dir\(te_keyboard,\s*arabic\s*\?\s*LV_BASE_DIR_RTL\s*:\s*LV_BASE_DIR_LTR,\s*LV_PART_MAIN\)",
         direction_block.group(1),
     ):
         raise SystemExit("Keyboard button matrix does not switch RTL/LTR base direction")
