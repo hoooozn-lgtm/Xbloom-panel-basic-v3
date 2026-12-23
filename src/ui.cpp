@@ -1217,15 +1217,28 @@ void build_text_entry() {
   lv_obj_set_style_radius(te_keyboard, 8, LV_PART_ITEMS);
   lv_obj_set_style_border_width(te_keyboard, 0, LV_PART_ITEMS);
   lv_obj_set_style_shadow_width(te_keyboard, 0, LV_PART_ITEMS);
+  // Replace LVGL's default key handler so the readable text labels on the
+  // Arabic layout (DEL/LEFT/RIGHT/ENTER/JOIN) retain their real actions.
+  lv_obj_remove_event_cb(te_keyboard, lv_keyboard_def_event_cb);
   lv_obj_add_event_cb(te_keyboard, te_submit, LV_EVENT_READY, nullptr);
-  // The lower "abc" key is the language switch; no floating globe button
-  // or long-press gesture is used.
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *e) {
-    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED || !te_allow_arabic) return;
+    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
     lv_obj_t *kb = (lv_obj_t *)lv_event_get_target(e);
     const uint32_t id = lv_buttonmatrix_get_selected_button(kb);
     const char *key = lv_buttonmatrix_get_button_text(kb, id);
-    if (key && strcmp(key, "abc") == 0) set_keyboard_language(false);
+    if (!key) return;
+
+    if (strcmp(key, "abc") == 0) { set_keyboard_language(false); return; }
+    if (strcmp(key, "أب") == 0) { if (te_allow_arabic) set_keyboard_language(true); return; }
+    if (strcmp(key, "DEL") == 0) { lv_textarea_delete_char(pw_ta); return; }
+    if (strcmp(key, "LEFT") == 0) { lv_textarea_cursor_left(pw_ta); return; }
+    if (strcmp(key, "RIGHT") == 0) { lv_textarea_cursor_right(pw_ta); return; }
+    if (strcmp(key, "CANCEL") == 0) { lv_obj_send_event(kb, LV_EVENT_CANCEL, nullptr); return; }
+    if (strcmp(key, "JOIN") == 0 || strcmp(key, "ENTER") == 0) {
+      lv_obj_send_event(kb, LV_EVENT_READY, nullptr);
+      return;
+    }
+    lv_keyboard_def_event_cb(e);
   }, LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, LV_EVENT_CANCEL, nullptr);
 }
