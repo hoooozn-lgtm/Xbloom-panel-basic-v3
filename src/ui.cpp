@@ -605,15 +605,15 @@ ValueCard *value_card(lv_obj_t *parent, int x, int y, int w, int h, const char *
   lv_obj_set_style_border_width(c.card, 2, 0);
   c.fill = box(c.card, 6, 6, 10, h - 12, fill, R - 6);
   lv_obj_t *n = text(c.card, name, &inter_20, hex(SUB));
-  lv_obj_set_pos(n, ui_language == 1 ? w - 20 - lv_obj_get_width(n) : 20, 14);
+  // Keep the original module-card geometry in both UI languages.
+  // Arabic labels remain Arabic, but numeric readouts retain the original
+  // left-title / bottom-right value arrangement used by the machine screens.
+  lv_obj_set_pos(n, 20, 14);
   c.unit = text(c.card, unit, &inter_20, hex(SUB));
-  baseline_align(c.unit, ui_language == 1 ? LV_ALIGN_BOTTOM_LEFT : LV_ALIGN_BOTTOM_RIGHT,
-                 ui_language == 1 ? 20 : -20, CARD_BASELINE);
+  baseline_align(c.unit, LV_ALIGN_BOTTOM_RIGHT, -20, CARD_BASELINE);
   lv_obj_update_layout(c.unit);
   c.value = text(c.card, "", vfont, hex(accent));
-  baseline_align(c.value, ui_language == 1 ? LV_ALIGN_BOTTOM_LEFT : LV_ALIGN_BOTTOM_RIGHT,
-                 ui_language == 1 ? 20 + lv_obj_get_width(c.unit) + 8
-                                  : -(20 + lv_obj_get_width(c.unit) + 8), CARD_BASELINE);
+  baseline_align(c.value, LV_ALIGN_BOTTOM_RIGHT, -(20 + lv_obj_get_width(c.unit) + 8), CARD_BASELINE);
   c.min = min; c.max = max; c.step = step; c.v = v; c.fmt = fmt; c.changed = changed;
   lv_obj_add_flag(c.card, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(c.card, card_event, LV_EVENT_PRESSING, &c);
@@ -1939,7 +1939,7 @@ ValueCard *gr_size_card;
 
 void place_grind_use() {
   set_text(gr_use, grind_use(g_size));
-  baseline_next_to(gr_use, gr_size_card->value, ui_language != 1, 20);
+  baseline_next_to(gr_use, gr_size_card->value, false, 20);
 }
 
 void grinder_back(lv_event_t *) {
@@ -2028,11 +2028,9 @@ void build_brewer() {
   for (int i = 0; i < 3; ++i) {
     pat_btn[i] = option_button(scr_brewer, MOD_RIGHT_X, MOD_TOP + i * (bh + bgap), MOD_RIGHT_W, bh);
     lv_obj_t *ic = pattern_icon(pat_btn[i], order[i], 28, hex(0xDDDDDD));
-    lv_obj_align(ic, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID,
-                 ui_language == 1 ? -16 : 16, 0);
+    lv_obj_align(ic, LV_ALIGN_LEFT_MID, 16, 0);
     pat_lbl[i] = text(pat_btn[i], names[i], &inter_20b, hex(0xBBBBBB));
-    lv_obj_align(pat_lbl[i], ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID,
-                 ui_language == 1 ? -58 : 58, 0);
+    lv_obj_align(pat_lbl[i], LV_ALIGN_LEFT_MID, 58, 0);
     on_click(pat_btn[i], [](lv_event_t *e) { set_pattern((uint8_t)(intptr_t)lv_event_get_user_data(e), true); },
              (void *)(intptr_t)order[i]);
   }
