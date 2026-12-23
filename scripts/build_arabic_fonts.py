@@ -75,7 +75,7 @@ def cmap_of(font):
 def validate_keyboard_labels():
     ui_source = (ROOT / "src/ui.cpp").read_text(encoding="utf-8")
     match = re.search(
-        r"static const char \\*arabic_keyboard_map\\[\\]\\s*=\\s*\\{(.*?)\\};",
+        r"static const char \*arabic_keyboard_map\[\]\s*=\s*\{(.*?)\};",
         ui_source,
         re.DOTALL,
     )
@@ -100,7 +100,7 @@ def validate_keyboard_labels():
         )
 
     lv_conf = (ROOT / "include/lv_conf.h").read_text(encoding="utf-8")
-    if not re.search(r"^\\s*#define\\s+LV_USE_ARABIC_PERSIAN_CHARS\\s+1\\s*$", lv_conf, re.MULTILINE):
+    if not re.search(r"^\s*#define\s+LV_USE_ARABIC_PERSIAN_CHARS\s+1\s*$", lv_conf, re.MULTILINE):
         raise SystemExit("LVGL Arabic/Persian contextual shaping is not enabled")
 
     print(f"Arabic keyboard labels validated: {len(keyboard_chars)} source characters")
