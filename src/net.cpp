@@ -68,18 +68,22 @@ input[type=file]{width:100%;color:#fff}button{margin-top:20px;width:100%;border:
 font-size:17px;font-weight:600;background:#fff;color:#000}button:disabled{opacity:.4}
 .bar{height:8px;background:#2c2c2e;border-radius:4px;margin-top:20px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#34c759}
 #msg{margin-top:14px;min-height:22px;color:#aeaeb2}.err{color:#ff6b6b!important}.ok{color:#34c759!important}
-</style></head><body><main><h1>xBloom Panel</h1><p class="sub">Installed version %VER%</p>
-<div class="card"><label for="f">Choose the update file (<b>xbloom-panel-update.bin</b>)</label>
+</style></head><body><main><h1>xBloom Panel</h1><p class="sub" id="ver">Installed version %VER%</p>
+<div class="card"><label for="f" id="choose">Choose the update file (<b>xbloom-panel-update.bin</b>)</label>
 <input id="f" type="file" accept=".bin"><button id="b" disabled>Install update</button>
 <div class="bar"><i id="p"></i></div><div id="msg"></div></div></main><script>
 const f=document.getElementById('f'),b=document.getElementById('b'),p=document.getElementById('p'),m=document.getElementById('msg');
+const ar=(navigator.language||'').toLowerCase().startsWith('ar');
+if(ar){document.documentElement.lang='ar';document.documentElement.dir='rtl';
+document.getElementById('ver').textContent=document.getElementById('ver').textContent.replace('Installed version','الإصدار المثبت');
+document.getElementById('choose').innerHTML='اختر ملف التحديث (<b>xbloom-panel-update.bin</b>)';b.textContent='تثبيت التحديث';}
 f.onchange=()=>{b.disabled=!f.files.length;m.textContent='';m.className=''};
 b.onclick=()=>{const x=new XMLHttpRequest(),d=new FormData();d.append('fw',f.files[0]);b.disabled=f.disabled=true;
-m.className='';m.textContent='Uploading...';x.upload.onprogress=e=>{if(e.lengthComputable)p.style.width=(e.loaded/e.total*100)+'%'};
+m.className='';m.textContent=ar?'جار رفع الملف...':'Uploading...';x.upload.onprogress=e=>{if(e.lengthComputable)p.style.width=(e.loaded/e.total*100)+'%'};
 x.onload=()=>{let r={};try{r=JSON.parse(x.responseText)}catch(e){}
-if(x.status==200&&r.ok){p.style.width='100%';m.className='ok';m.textContent='Installed. The panel is restarting.'}
-else{m.className='err';m.textContent=r.error||('Failed ('+x.status+')');b.disabled=f.disabled=false}};
-x.onerror=()=>{m.className='err';m.textContent='Connection lost. Try again.';b.disabled=f.disabled=false};
+if(x.status==200&&r.ok){p.style.width='100%';m.className='ok';m.textContent=ar?'تم التثبيت. تجري إعادة تشغيل الشاشة.':'Installed. The panel is restarting.'}
+else{m.className='err';m.textContent=r.error||(ar?'فشل التثبيت ('+x.status+')':'Failed ('+x.status+')');b.disabled=f.disabled=false}};
+x.onerror=()=>{m.className='err';m.textContent=ar?'انقطع الاتصال. حاول مرة أخرى.':'Connection lost. Try again.';b.disabled=f.disabled=false};
 x.open('POST','/update');x.send(d)};
 </script></body></html>)HTML";
 
