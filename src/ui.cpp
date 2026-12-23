@@ -895,8 +895,8 @@ net::Wifi last_wifi = (net::Wifi)255;
 // A titled group of rows (iOS-style inset list).
 lv_obj_t *section(lv_obj_t *parent, const char *title, int x, int y, int w, int rows, int row_h) {
   lv_obj_t *t = text(parent, tr(title), &inter_14, hex(MUTED));
-  if (ui_language == 1) lv_obj_align(t, LV_ALIGN_TOP_RIGHT, -x - 4, y);
-  else lv_obj_set_pos(t, x + 4, y);
+  lv_obj_update_layout(t);
+  lv_obj_set_pos(t, ui_language == 1 ? x + w - lv_obj_get_width(t) - 4 : x + 4, y);
   return box(parent, x, y + 24, w, rows * row_h, 0x1C1C1E, R_SM);
 }
 
@@ -946,7 +946,7 @@ lv_obj_t *toggle(lv_obj_t *row_obj, bool on, lv_event_cb_t cb) {
 }
 
 // A compact dark drop-down list on the right of a settings row.
-lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
+lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb, bool force_ltr = false) {
   lv_obj_t *d = lv_dropdown_create(row_obj);
   lv_dropdown_set_options_static(d, options);
   lv_obj_set_size(d, 140, 38);
@@ -956,8 +956,11 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(d, 0, 0);
   lv_obj_set_style_radius(d, 10, 0);
+  const lv_base_dir_t text_dir = (ui_language == 1 && !force_ltr) ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR;
+  lv_obj_set_style_base_dir(d, text_dir, 0);
+  lv_obj_set_style_text_align(d, text_dir == LV_BASE_DIR_RTL ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   lv_obj_set_style_text_color(d, hex(TEXT), 0);
-  lv_obj_set_style_text_font(d, ui_language == 1 ? &font_cairo_arabic_16 : &inter_16, 0);
+  lv_obj_set_style_text_font(d, (ui_language == 1 && !force_ltr) ? &font_cairo_arabic_16 : &inter_16, 0);
   lv_obj_set_style_pad_hor(d, 12, 0);
   lv_obj_set_style_pad_ver(d, 9, 0);
   lv_obj_set_style_text_font(d, &lv_font_montserrat_14, LV_PART_INDICATOR);  // the arrow is an icon glyph
@@ -966,8 +969,10 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_set_style_bg_color(l, hex(0x2C2C2E), 0);
   lv_obj_set_style_border_width(l, 0, 0);
   lv_obj_set_style_radius(l, 12, 0);
+  lv_obj_set_style_base_dir(l, text_dir, 0);
+  lv_obj_set_style_text_align(l, text_dir == LV_BASE_DIR_RTL ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   lv_obj_set_style_text_color(l, hex(TEXT), 0);
-  lv_obj_set_style_text_font(l, ui_language == 1 ? &font_cairo_arabic_20 : &inter_20, 0);
+  lv_obj_set_style_text_font(l, (ui_language == 1 && !force_ltr) ? &font_cairo_arabic_20 : &inter_20, 0);
   lv_obj_set_style_text_line_space(l, 18, 0);
   lv_obj_set_style_pad_all(l, 10, 0);
   lv_obj_set_style_max_height(l, 300, 0);
@@ -1016,7 +1021,8 @@ void build_settings_page(lv_obj_t *page) {
   lv_obj_t *content = box(page, 0, 0, W, 500, BG, 0);
   lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_t *t = text(content, tr("Settings"), &inter_34b, hex(TEXT));
-  lv_obj_set_pos(t, M, SB + 2);
+  if (ui_language == 1) lv_obj_align(t, LV_ALIGN_TOP_RIGHT, -M, SB + 2);
+  else lv_obj_set_pos(t, M, SB + 2);
   const int rh = 52, cw = (W - 2 * M - G) / 2, y0 = 84;
   const int x1 = ui_language == 1 ? M + cw + G : M;
   const int x2 = ui_language == 1 ? M : M + cw + G;
@@ -1027,12 +1033,13 @@ void build_settings_page(lv_obj_t *page) {
   row(c1, 2, rh, "xBloom account", &st_acc_val, open_account);
   // Sync: a button on the right, the last sync time next to it
   lv_obj_t *rs = row(c1, 3, rh, "Recipes", nullptr, nullptr);
-  st_sync_btn = pill(rs, cw - 16 - 120, (rh - 36) / 2, 120, 36, "Sync now", 0xFFFFFF, 0x000000, [](lv_event_t *) {
+  st_sync_btn = pill(rs, ui_language == 1 ? 16 : cw - 16 - 120, (rh - 36) / 2, 120, 36, "Sync now", 0xFFFFFF, 0x000000, [](lv_event_t *) {
     if (cloud::state() == cloud::Acct::SignedIn) { cloud::sync_now(); refresh_sync_row(); }
     else open_account();
   });
   st_sync_val = text(rs, "", &inter_16, hex(MUTED));
-  lv_obj_align(st_sync_val, LV_ALIGN_RIGHT_MID, -(16 + 120 + 12), 0);
+  lv_obj_align(st_sync_val, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+               ui_language == 1 ? 16 + 120 + 12 : -(16 + 120 + 12), 0);
   set_text(st_ver_val, FW_VERSION);
 
   lv_obj_t *c2 = section(content, "SCREEN", x2, y0, cw, 5, rh);
@@ -1044,7 +1051,7 @@ void build_settings_page(lv_obj_t *page) {
   st_sleep_dd = dropdown(rsl, "1 min\n3 min\n5 min\n10 min\nNever", [](lv_event_t *e) {
     static const int opts[] = {1, 3, 5, 10, 0};
     net::set_pref_sleep_min(opts[lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 5]);
-  });
+  , true);
   lv_obj_t *rcc = row(c2, 2, rh, "Clock colour", nullptr, nullptr);
   st_ccolor_dd = dropdown(rcc, ui_language == 1 ? "أبيض\nأزرق\nبني" : "White\nBlue\nBrown", [](lv_event_t *e) {
     net::set_pref_clock_color(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 3);
@@ -1057,7 +1064,7 @@ void build_settings_page(lv_obj_t *page) {
   language_dd = dropdown(rl, "ENGLISH\nARABIC", [](lv_event_t *e) {
     save_language(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) == 1 ? 1 : 0);
     show_toast("Restart the panel to apply language.");
-  });
+  , true);
   lv_dropdown_set_selected(language_dd, ui_language);
   refresh_screen_prefs();
 
