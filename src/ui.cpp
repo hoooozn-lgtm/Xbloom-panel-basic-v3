@@ -926,21 +926,23 @@ void open_update(lv_event_t * = nullptr);
 void back_to_settings(lv_event_t *) { load(scr_home, Anim::PopRight); }
 
 void build_settings_page(lv_obj_t *page) {
-  // Keep the bottom tab bar fixed (it is a sibling of this page) while
-  // allowing the settings content itself to move vertically by touch.
+  // The viewport stays fixed above the tab bar. A deliberately taller inner
+  // content object gives LVGL a real scroll extent so ABOUT remains reachable.
   lv_obj_add_flag(page, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(page, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_set_scroll_snap_y(page, LV_SCROLL_SNAP_NONE);
   lv_obj_add_flag(page, LV_OBJ_FLAG_SCROLL_ELASTIC | LV_OBJ_FLAG_SCROLL_MOMENTUM);
   lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
-  lv_obj_set_style_pad_bottom(page, 20, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(page, 0, LV_PART_MAIN);
 
-  lv_obj_t *t = text(page, "Settings", &inter_34b, hex(TEXT));
+  lv_obj_t *content = box(page, 0, 0, W, 500, BG, 0);
+  lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *t = text(content, "Settings", &inter_34b, hex(TEXT));
   lv_obj_set_pos(t, M, SB + 2);
   const int rh = 52, cw = (W - 2 * M - G) / 2, y0 = 84, x2 = M + cw + G;
 
-  lv_obj_t *c1 = section(page, "CONNECTION", M, y0, cw, 4, rh);
+  lv_obj_t *c1 = section(content, "CONNECTION", M, y0, cw, 4, rh);
   row(c1, 0, rh, "Wi-Fi", &st_wifi_val, open_wifi);
   row(c1, 1, rh, "Software update", &st_ver_val, open_update);
   row(c1, 2, rh, "xBloom account", &st_acc_val, open_account);
@@ -954,7 +956,7 @@ void build_settings_page(lv_obj_t *page) {
   lv_obj_align(st_sync_val, LV_ALIGN_RIGHT_MID, -(16 + 120 + 12), 0);
   set_text(st_ver_val, FW_VERSION);
 
-  lv_obj_t *c2 = section(page, "SCREEN", x2, y0, cw, 5, rh);
+  lv_obj_t *c2 = section(content, "SCREEN", x2, y0, cw, 5, rh);
   lv_obj_t *r1 = row(c2, 0, rh, "Clock when idle", nullptr, nullptr);
   sw_clock = toggle(r1, net::pref_clock(), [](lv_event_t *e) {
     net::set_pref_clock(lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED));
@@ -980,7 +982,7 @@ void build_settings_page(lv_obj_t *page) {
   lv_dropdown_set_selected(language_dd, ui_language);
   refresh_screen_prefs();
 
-  lv_obj_t *c3 = section(page, "ABOUT", M, y0 + 24 + 5 * rh + G, cw, 1, rh);
+  lv_obj_t *c3 = section(content, "ABOUT", M, y0 + 24 + 5 * rh + G, cw, 1, rh);
   row(c3, 0, rh, "Machine", &st_machine_val, nullptr);
   set_text(st_machine_val, "Not connected");
 }
