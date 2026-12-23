@@ -1126,10 +1126,10 @@ lv_obj_t *te_back_to = nullptr, *te_show_btn, *te_action_lbl;
 lv_obj_t *te_keyboard = nullptr;
 
 static const char *arabic_keyboard_map[] = {
-  "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", LV_SYMBOL_BACKSPACE, "\n",
+  "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "DEL", "\n",
   "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", LV_SYMBOL_BACKSPACE, "\n",
   "ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د", "أ", "إ", "ئ", "\n",
-  LV_SYMBOL_CLOSE, "abc", LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_NEW_LINE, LV_SYMBOL_OK, ""
+  "CANCEL", "abc", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5,
@@ -1161,7 +1161,7 @@ void set_keyboard_language(bool arabic) {
     lv_obj_set_style_text_font(te_keyboard, &font_cairo_notoarabic_20, LV_PART_ITEMS);
   } else {
     lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
-    lv_obj_set_style_text_font(te_keyboard, &inter_20, LV_PART_ITEMS);
+    lv_obj_set_style_text_font(te_keyboard, &lv_font_montserrat_20, LV_PART_ITEMS);
   }
   update_text_entry_direction(arabic);
 }
