@@ -1,4 +1,5 @@
 #include "dotfx.h"
+#include "ui.h"
 
 #include <Arduino.h>
 #include <math.h>
@@ -537,7 +538,7 @@ void finish_play(const char *name, float grams, float ml, uint32_t ms) {
   in_on = false;
   lv_obj_add_flag(in_layer, LV_OBJ_FLAG_HIDDEN);
   brew_hide();
-  lv_label_set_text(fn_title, "Enjoy");
+  lv_label_set_text(fn_title, ui::translate("Enjoy"));
   lv_label_set_text(fn_name, name);
   lv_obj_align(fn_title, LV_ALIGN_TOP_MID, 0, 290);
   lv_obj_align(fn_name, LV_ALIGN_TOP_MID, 0, 336);
@@ -581,7 +582,7 @@ void brew_show(const char *name, void (*on_pause)(), void (*on_stop)()) {
 void brew_update(const BrewView &v) {
   if (!bs_on) return;
   bs_v = v;
-  lv_label_set_text(bs_title, v.paused ? "Paused" : v.pour_title);
+  lv_label_set_text(bs_title, v.paused ? ui::translate("Paused") : v.pour_title);
   lv_label_set_text(bs_sub, v.pour_sub);
   char b[24];
   snprintf(b, sizeof b, "%.0f", v.water_ml);
@@ -596,7 +597,7 @@ void brew_update(const BrewView &v) {
   lv_label_set_text(bs_stat[1][0], b);
   lv_label_set_text(bs_stat[1][1], "min");
   for (int i = 0; i < 2; ++i) place_pair(bs_stat[i][0], bs_stat[i][1], 440 + i * 170, 326);
-  lv_label_set_text(bs_pause_lbl, v.paused ? "RESUME" : "PAUSE");
+  lv_label_set_text(bs_pause_lbl, ui::translate(v.paused ? "RESUME" : "PAUSE"));
   lv_label_set_text(bs_pause_icon, v.paused ? LV_SYMBOL_PLAY : LV_SYMBOL_PAUSE);
 }
 
