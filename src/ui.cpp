@@ -894,7 +894,7 @@ net::Wifi last_wifi = (net::Wifi)255;
 
 // A titled group of rows (iOS-style inset list).
 lv_obj_t *section(lv_obj_t *parent, const char *title, int x, int y, int w, int rows, int row_h) {
-  lv_obj_t *t = text(parent, title, &inter_14, hex(MUTED));
+  lv_obj_t *t = text(parent, tr(title), &inter_14, hex(MUTED));
   if (ui_language == 1) lv_obj_align(t, LV_ALIGN_TOP_RIGHT, -x - 4, y);
   else lv_obj_set_pos(t, x + 4, y);
   return box(parent, x, y + 24, w, rows * row_h, 0x1C1C1E, R_SM);
@@ -905,7 +905,7 @@ lv_obj_t *row(lv_obj_t *card, int i, int h, const char *label, lv_obj_t **value_
   const int w = lv_obj_get_style_width(card, 0);
   lv_obj_t *r = group(card, 0, i * h, w, h);
   if (i > 0) box(r, 16, 0, w - 16, 1, HAIRLINE, 0);
-  lv_obj_t *l = text(r, label, &inter_20, hex(TEXT));
+  lv_obj_t *l = text(r, tr(label), &inter_20, hex(TEXT));
   lv_obj_align(l, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID,
                ui_language == 1 ? -16 : 16, 0);
   int right = -16;
@@ -1015,11 +1015,11 @@ void build_settings_page(lv_obj_t *page) {
 
   lv_obj_t *content = box(page, 0, 0, W, 500, BG, 0);
   lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_t *t = text(content, "Settings", &inter_34b, hex(TEXT));
+  lv_obj_t *t = text(content, tr("Settings"), &inter_34b, hex(TEXT));
   lv_obj_set_pos(t, M, SB + 2);
-  const int rh = 52, cw = (W - 2 * M - G) / 2, y0 = 84, x2 = M + cw + G;
+  const int rh = 52, cw = (W - 2 * M - G) / 2, y0 = 84;\n  const int x1 = ui_language == 1 ? M + cw + G : M;\n  const int x2 = ui_language == 1 ? M : M + cw + G;
 
-  lv_obj_t *c1 = section(content, "CONNECTION", M, y0, cw, 4, rh);
+  lv_obj_t *c1 = section(content, "CONNECTION", x1, y0, cw, 4, rh);
   row(c1, 0, rh, "Wi-Fi", &st_wifi_val, open_wifi);
   row(c1, 1, rh, "Software update", &st_ver_val, open_update);
   row(c1, 2, rh, "xBloom account", &st_acc_val, open_account);
@@ -1044,7 +1044,7 @@ void build_settings_page(lv_obj_t *page) {
     net::set_pref_sleep_min(opts[lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 5]);
   });
   lv_obj_t *rcc = row(c2, 2, rh, "Clock colour", nullptr, nullptr);
-  st_ccolor_dd = dropdown(rcc, tr("White\nBlue\nBrown"), [](lv_event_t *e) {
+  st_ccolor_dd = dropdown(rcc, ui_language == 1 ? "أبيض\nأزرق\nبني" : "White\nBlue\nBrown", [](lv_event_t *e) {
     net::set_pref_clock_color(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 3);
   });
   lv_obj_t *r2 = row(c2, 3, rh, "Off at night (11 PM-6 AM)", nullptr, nullptr);
@@ -1059,7 +1059,7 @@ void build_settings_page(lv_obj_t *page) {
   lv_dropdown_set_selected(language_dd, ui_language);
   refresh_screen_prefs();
 
-  lv_obj_t *c3 = section(content, "ABOUT", M, y0 + 24 + 5 * rh + G, cw, 1, rh);
+  lv_obj_t *c3 = section(content, "ABOUT", x1, y0 + 24 + 5 * rh + G, cw, 1, rh);
   row(c3, 0, rh, "Machine", &st_machine_val, nullptr);
   set_text(st_machine_val, "Not connected");
 }
