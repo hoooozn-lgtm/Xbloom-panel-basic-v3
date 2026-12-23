@@ -2810,7 +2810,7 @@ void handle(const UiEvent &e) {
 // ============================================================================
 namespace ui {
 
-const char *translate(const char *text) { return tr(text); }
+void set_label_text(void *label, const char *text) { set_text((lv_obj_t *)label, text); }
 
 void begin() {
   storage::begin();
