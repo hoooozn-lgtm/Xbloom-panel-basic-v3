@@ -22,6 +22,7 @@
 #include "panel_net.h"
 #include "ui_theme.h"
 #include "dotfx.h"
+#include "text_entry_utf8.h"
 
 LV_FONT_DECLARE(font_cairo_arabic_16);
 LV_FONT_DECLARE(font_cairo_arabic_20);
@@ -1132,60 +1133,16 @@ int te_max_len = 63;
 lv_obj_t *te_back_to = nullptr, *te_show_btn, *te_action_lbl;
 lv_obj_t *te_keyboard = nullptr;
 
-size_t te_utf8_next(const char *s, size_t pos) {
-  const unsigned char c = (unsigned char)s[pos];
-  if (!c) return pos;
-  size_t n = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 :
-             (c & 0xF8) == 0xF0 ? 4 : 1;
-  while (n > 1 && s[pos + n - 1] == '\0') --n;
-  return pos + n;
-}
-size_t te_utf8_prev(const char *s, size_t pos) {
-  if (!pos) return 0;
-  --pos;
-  while (pos && (((unsigned char)s[pos] & 0xC0) == 0x80)) --pos;
-  return pos;
-}
-int te_utf8_count(const char *s) {
-  int n = 0;
-  for (size_t i = 0; s[i]; i = te_utf8_next(s, i)) ++n;
-  return n;
-}
+size_t te_utf8_next(const char *s, size_t pos) { return panel_text::utf8_next(s, pos); }
+size_t te_utf8_prev(const char *s, size_t pos) { return panel_text::utf8_prev(s, pos); }
+int te_utf8_count(const char *s) { return panel_text::utf8_count(s); }
 size_t te_byte_at_char(const char *s, int target) {
   size_t i = 0;
   while (s[i] && target-- > 0) i = te_utf8_next(s, i);
   return i;
 }
 int te_display_cursor() {
-  if (te_secret && !te_secret_visible) return te_utf8_count(te_raw);
-  // LVGL's Arabic mapper only reduces the number of displayed codepoints for
-  // lam-alef ligatures. Count the shaped prefix, not the raw UTF-8 bytes.
-  int count = 0;
-  for (size_t i = 0; i < te_cursor;) {
-    const size_t next = te_utf8_next(te_raw, i);
-    const unsigned char a = (unsigned char)te_raw[i];
-    uint32_t cp = a;
-    if (a >= 0xC0) {
-      if ((a & 0xE0) == 0xC0) cp = ((a & 0x1F) << 6) | ((unsigned char)te_raw[i+1] & 0x3F);
-      else if ((a & 0xF0) == 0xE0) cp = ((a & 0x0F) << 12) | (((unsigned char)te_raw[i+1] & 0x3F) << 6) | ((unsigned char)te_raw[i+2] & 0x3F);
-    }
-    if (cp == 0x0644 && next < te_cursor) {
-      const unsigned char b = (unsigned char)te_raw[next];
-      uint32_t following = b;
-      if ((b & 0xE0) == 0xC0)
-        following = ((b & 0x1F) << 6) | ((unsigned char)te_raw[next+1] & 0x3F);
-      else if ((b & 0xF0) == 0xE0)
-        following = ((b & 0x0F) << 12) | (((unsigned char)te_raw[next+1] & 0x3F) << 6) | ((unsigned char)te_raw[next+2] & 0x3F);
-      if (following == 0x0622 || following == 0x0623 || following == 0x0625 || following == 0x0627) {
-        ++count;
-        i = te_utf8_next(te_raw, next);
-        continue;
-      }
-    }
-    ++count;
-    i = next;
-  }
-  return count;
+  return panel_text::display_cursor(te_raw, te_cursor, te_secret && !te_secret_visible);
 }
 void te_render() {
   char display[256];
