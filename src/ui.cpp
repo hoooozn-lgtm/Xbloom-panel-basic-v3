@@ -110,6 +110,17 @@ const char *tr(const char *s) {
     {"Grind size", "درجة الطحن"},
     {"Coffee to water ratio", "نسبة القهوة إلى الماء"},
     {"Rotation per minute", "سرعة الدوران"},
+    {"Sync now", "مزامنة الآن"},
+    {"Syncing...", "جار المزامنة..."},
+    {"Synced", "تمت المزامنة"},
+    {"Connected", "متصل"},
+    {"Join", "اتصال"},
+    {"Join \"%s\"", "اتصال بشبكة \"%s\""},
+    {"Restart the panel to apply language.", "أعد تشغيل الشاشة لتطبيق اللغة."},
+    {"1 min\\n3 min\\n5 min\\n10 min\\nNever", "دقيقة واحدة\\n3 دقائق\\n5 دقائق\\n10 دقائق\\nأبدا"},
+    {"White\\nBlue\\nBrown", "أبيض\\nأزرق\\nبني"},
+    {"Bloom", "التزهير"},
+    {"Starter", "مبدئية"},
   };
   for (const auto &p : words) if (strcmp(s, p.en) == 0) return p.ar;
   return s;
