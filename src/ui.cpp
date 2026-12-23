@@ -1124,11 +1124,111 @@ typedef void (*TextDone)(const char *text);
 TextDone te_done = nullptr;
 bool te_allow_arabic = true;
 bool te_input_arabic = false;
+bool te_secret = false;
+bool te_secret_visible = false;
+char te_raw[256] = {0};
+size_t te_cursor = 0;  // UTF-8 byte offset in te_raw
+int te_max_len = 63;
 lv_obj_t *te_back_to = nullptr, *te_show_btn, *te_action_lbl;
 lv_obj_t *te_keyboard = nullptr;
 
-// Keyboard maps keep the video layout while using readable ASCII action labels.
-// This avoids missing icon-glyph boxes in both language layouts.
+size_t te_utf8_next(const char *s, size_t pos) {
+  const unsigned char c = (unsigned char)s[pos];
+  if (!c) return pos;
+  size_t n = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 :
+             (c & 0xF8) == 0xF0 ? 4 : 1;
+  while (n > 1 && s[pos + n - 1] == '\0') --n;
+  return pos + n;
+}
+size_t te_utf8_prev(const char *s, size_t pos) {
+  if (!pos) return 0;
+  --pos;
+  while (pos && (((unsigned char)s[pos] & 0xC0) == 0x80)) --pos;
+  return pos;
+}
+int te_utf8_count(const char *s) {
+  int n = 0;
+  for (size_t i = 0; s[i]; i = te_utf8_next(s, i)) ++n;
+  return n;
+}
+size_t te_byte_at_char(const char *s, int target) {
+  size_t i = 0;
+  while (s[i] && target-- > 0) i = te_utf8_next(s, i);
+  return i;
+}
+int te_display_cursor() {
+  if (te_secret && !te_secret_visible) return te_utf8_count(te_raw);
+  // LVGL's Arabic mapper only reduces the number of displayed codepoints for
+  // lam-alef ligatures. Count the shaped prefix, not the raw UTF-8 bytes.
+  int count = 0;
+  for (size_t i = 0; i < te_cursor;) {
+    const size_t next = te_utf8_next(te_raw, i);
+    const unsigned char a = (unsigned char)te_raw[i];
+    uint32_t cp = a;
+    if (a >= 0xC0) {
+      if ((a & 0xE0) == 0xC0) cp = ((a & 0x1F) << 6) | ((unsigned char)te_raw[i+1] & 0x3F);
+      else if ((a & 0xF0) == 0xE0) cp = ((a & 0x0F) << 12) | (((unsigned char)te_raw[i+1] & 0x3F) << 6) | ((unsigned char)te_raw[i+2] & 0x3F);
+    }
+    if (cp == 0x0644 && next < te_cursor) {
+      const unsigned char b = (unsigned char)te_raw[next];
+      uint32_t following = b;
+      if ((b & 0xE0) == 0xC0)
+        following = ((b & 0x1F) << 6) | ((unsigned char)te_raw[next+1] & 0x3F);
+      else if ((b & 0xF0) == 0xE0)
+        following = ((b & 0x0F) << 12) | (((unsigned char)te_raw[next+1] & 0x3F) << 6) | ((unsigned char)te_raw[next+2] & 0x3F);
+      if (following == 0x0622 || following == 0x0623 || following == 0x0625 || following == 0x0627) {
+        ++count;
+        i = te_utf8_next(te_raw, next);
+        continue;
+      }
+    }
+    ++count;
+    i = next;
+  }
+  return count;
+}
+void te_render() {
+  char display[256];
+  if (te_secret && !te_secret_visible) {
+    const int n = te_utf8_count(te_raw);
+    const int limit = n < (int)sizeof(display) - 1 ? n : (int)sizeof(display) - 1;
+    memset(display, '*', (size_t)limit);
+    display[limit] = '\0';
+  } else {
+    strlcpy(display, te_raw, sizeof(display));
+  }
+  lv_textarea_set_text(pw_ta, display);
+  lv_textarea_set_cursor_pos(pw_ta, te_display_cursor());
+}
+bool te_insert(const char *value) {
+  if (!value || !*value) return false;
+  const int add = te_utf8_count(value);
+  if (te_utf8_count(te_raw) + add > te_max_len) return false;
+  const size_t n = strlen(value), used = strlen(te_raw);
+  if (used + n >= sizeof(te_raw)) return false;
+  memmove(te_raw + te_cursor + n, te_raw + te_cursor, used - te_cursor + 1);
+  memcpy(te_raw + te_cursor, value, n);
+  te_cursor += n;
+  te_render();
+  return true;
+}
+void te_backspace() {
+  if (!te_cursor) return;
+  const size_t prev = te_utf8_prev(te_raw, te_cursor);
+  memmove(te_raw + prev, te_raw + te_cursor, strlen(te_raw + te_cursor) + 1);
+  te_cursor = prev;
+  te_render();
+}
+void te_move_cursor(bool right) {
+  if (right) {
+    if (te_raw[te_cursor]) te_cursor = te_utf8_next(te_raw, te_cursor);
+  } else {
+    te_cursor = te_utf8_prev(te_raw, te_cursor);
+  }
+  te_render();
+}
+
+// Keyboard maps keep the existing screen layout and labels.
 static const char *english_lower_map[] = {
   "1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "DEL", "\n",
   "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", "ENTER", "\n",
@@ -1204,20 +1304,20 @@ void set_keyboard_language(bool arabic) {
                         english_upper_map, english_upper_ctrl);
     lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_SPECIAL,
                         english_special_map, english_special_ctrl);
-    lv_obj_set_style_text_font(te_keyboard, &font_cairo_arabic_20, LV_PART_ITEMS);
+    lv_obj_set_style_text_font(te_keyboard, &inter_20, LV_PART_ITEMS);
   }
   update_text_entry_direction(arabic);
+  te_render();
 }
 void te_submit(lv_event_t *) {
-  char buf[256];  // 63 UTF-8 characters may require up to 252 bytes plus NUL.
-  strlcpy(buf, lv_textarea_get_text(pw_ta), sizeof buf);
-  if (te_done) te_done(buf);
+  if (te_done) te_done(te_raw);
 }
 void build_text_entry() {
   scr_pass = new_screen(BG);
   sub_header(scr_pass, "", [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, &pw_title);
   pw_ta = lv_textarea_create(scr_pass);
   lv_textarea_set_one_line(pw_ta, true);
+  lv_textarea_set_cursor_click_pos(pw_ta, false);
   lv_obj_set_pos(pw_ta, M, 100);
   lv_obj_set_style_text_font(pw_ta, &inter_20, 0);
   set_text_color(pw_ta, hex(TEXT), 0);
@@ -1231,9 +1331,9 @@ void build_text_entry() {
   lv_obj_add_state(pw_ta, LV_STATE_FOCUSED);
 
   te_show_btn = pill(scr_pass, W - M - 2 * 120 - 12, 100, 120, 56, "Show", 0x2C2C2E, TEXT, [](lv_event_t *) {
-    const bool hidden = lv_textarea_get_password_mode(pw_ta);
-    lv_textarea_set_password_mode(pw_ta, !hidden);
-    set_text(pw_show_lbl, hidden ? "Hide" : "Show");
+    te_secret_visible = !te_secret_visible;
+    te_render();
+    set_text(pw_show_lbl, te_secret_visible ? "Hide" : "Show");
   });
   pw_show_lbl = lv_obj_get_child(te_show_btn, 0);
   lv_obj_t *act = pill(scr_pass, W - M - 120, 100, 120, 56, "Join", 0xFFFFFF, 0x000000, te_submit);
@@ -1242,7 +1342,6 @@ void build_text_entry() {
   te_keyboard = lv_keyboard_create(scr_pass);
   lv_obj_set_size(te_keyboard, W, H - 204);
   lv_obj_align(te_keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
-  lv_keyboard_set_textarea(te_keyboard, pw_ta);
   lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
   lv_obj_set_style_bg_color(te_keyboard, hex(0x1C1C1E), 0);
   lv_obj_set_style_border_width(te_keyboard, 0, 0);
@@ -1258,8 +1357,6 @@ void build_text_entry() {
   lv_obj_set_style_radius(te_keyboard, 8, LV_PART_ITEMS);
   lv_obj_set_style_border_width(te_keyboard, 0, LV_PART_ITEMS);
   lv_obj_set_style_shadow_width(te_keyboard, 0, LV_PART_ITEMS);
-  // Replace LVGL's default key handler so the readable text labels on the
-  // Arabic layout (DEL/LEFT/RIGHT/ENTER/JOIN) retain their real actions.
   lv_obj_remove_event_cb(te_keyboard, lv_keyboard_def_event_cb);
   lv_obj_add_event_cb(te_keyboard, te_submit, LV_EVENT_READY, nullptr);
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *e) {
@@ -1268,7 +1365,6 @@ void build_text_entry() {
     const uint32_t id = lv_buttonmatrix_get_selected_button(kb);
     const char *key = lv_buttonmatrix_get_button_text(kb, id);
     if (!key) return;
-
     if (strcmp(key, "abc") == 0) { set_keyboard_language(false); return; }
     if (strcmp(key, "أب") == 0) { if (te_allow_arabic) set_keyboard_language(true); return; }
     if (strcmp(key, "ABC") == 0) {
@@ -1281,15 +1377,15 @@ void build_text_entry() {
       lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, english_special_map, english_special_ctrl);
       return;
     }
-    if (strcmp(key, "DEL") == 0) { lv_textarea_delete_char(pw_ta); return; }
-    if (strcmp(key, "LEFT") == 0) { lv_textarea_cursor_left(pw_ta); return; }
-    if (strcmp(key, "RIGHT") == 0) { lv_textarea_cursor_right(pw_ta); return; }
+    if (strcmp(key, "DEL") == 0) { te_backspace(); return; }
+    if (strcmp(key, "LEFT") == 0) { te_move_cursor(false); return; }
+    if (strcmp(key, "RIGHT") == 0) { te_move_cursor(true); return; }
     if (strcmp(key, "CANCEL") == 0) { lv_obj_send_event(kb, LV_EVENT_CANCEL, nullptr); return; }
     if (strcmp(key, "JOIN") == 0 || strcmp(key, "ENTER") == 0) {
       lv_obj_send_event(kb, LV_EVENT_READY, nullptr);
       return;
     }
-    lv_keyboard_def_event_cb(e);
+    te_insert(key);
   }, LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, LV_EVENT_CANCEL, nullptr);
 }
@@ -1297,11 +1393,16 @@ void open_text_entry(const char *title, const char *initial, const char *placeho
                      const char *action, lv_obj_t *back_to, TextDone done, int max_len = 63,
                      bool allow_arabic = true) {
   te_allow_arabic = allow_arabic;
+  te_secret = secret;
+  te_secret_visible = false;
+  te_max_len = max_len > 0 && max_len < 63 ? max_len : 63;
+  strlcpy(te_raw, initial ? initial : "", sizeof(te_raw));
+  te_cursor = strlen(te_raw);
   set_text(pw_title, title);
-  lv_textarea_set_max_length(pw_ta, max_len);
-  lv_textarea_set_text(pw_ta, initial);
+  lv_textarea_set_max_length(pw_ta, 0);
+  lv_textarea_set_text(pw_ta, "");
   lv_textarea_set_placeholder_text(pw_ta, placeholder);
-  lv_textarea_set_password_mode(pw_ta, secret);
+  lv_textarea_set_password_mode(pw_ta, false);
   set_text(pw_show_lbl, "Show");
   set_text(te_action_lbl, action);
   show(te_show_btn, secret);
@@ -1309,6 +1410,7 @@ void open_text_entry(const char *title, const char *initial, const char *placeho
   te_back_to = back_to;
   te_done = done;
   set_keyboard_language(ui_language == 1);
+  te_render();
   load(scr_pass, Anim::PushLeft);
 }
 void open_password(const char *ssid) {
