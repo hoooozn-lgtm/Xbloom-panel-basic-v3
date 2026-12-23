@@ -1008,18 +1008,17 @@ void open_update(lv_event_t * = nullptr);
 void back_to_settings(lv_event_t *) { load(scr_home, Anim::PopRight); }
 
 void build_settings_page(lv_obj_t *page) {
-  // The viewport stays fixed above the tab bar. A deliberately taller inner
-  // content object gives LVGL a real scroll extent so ABOUT remains reachable.
-  lv_obj_add_flag(page, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(page, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
-  lv_obj_set_scroll_snap_y(page, LV_SCROLL_SNAP_NONE);
-  lv_obj_add_flag(page, LV_OBJ_FLAG_SCROLL_ELASTIC | LV_OBJ_FLAG_SCROLL_MOMENTUM);
-  lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
+  // Keep the page viewport fixed above the bottom tab bar. Scroll the content
+  // viewport itself so gestures over labels, rows and cards move the settings
+  // list consistently in both interface languages.
   lv_obj_set_style_pad_all(page, 0, LV_PART_MAIN);
 
-  lv_obj_t *content = box(page, 0, 0, W, 500, BG, 0);
-  lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *content = box(page, 0, 0, W, H - TABBAR_H, BG, 0);
+  lv_obj_add_flag(content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(content, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_AUTO);
+  lv_obj_set_scroll_snap_y(content, LV_SCROLL_SNAP_NONE);
+  lv_obj_add_flag(content, LV_OBJ_FLAG_SCROLL_ELASTIC | LV_OBJ_FLAG_SCROLL_MOMENTUM);
   lv_obj_t *t = text(content, tr("Settings"), &inter_34b, hex(TEXT));
   if (ui_language == 1) lv_obj_align(t, LV_ALIGN_TOP_RIGHT, -M, SB + 2);
   else lv_obj_set_pos(t, M, SB + 2);
