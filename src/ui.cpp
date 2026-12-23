@@ -938,7 +938,7 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_set_style_border_width(l, 0, 0);
   lv_obj_set_style_radius(l, 12, 0);
   lv_obj_set_style_text_color(l, hex(TEXT), 0);
-  lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+  lv_obj_set_style_text_font(l, &inter_20, 0);
   lv_obj_set_style_text_line_space(l, 18, 0);
   lv_obj_set_style_pad_all(l, 10, 0);
   lv_obj_set_style_max_height(l, 300, 0);
