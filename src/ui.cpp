@@ -1018,7 +1018,8 @@ void build_settings_page(lv_obj_t *page) {
   lv_obj_t *t = text(content, tr("Settings"), &inter_34b, hex(TEXT));
   lv_obj_set_pos(t, M, SB + 2);
   const int rh = 52, cw = (W - 2 * M - G) / 2, y0 = 84;
-  const int x1 = ui_language == 1 ? M + cw + G : M;\n  const int x2 = ui_language == 1 ? M : M + cw + G;
+  const int x1 = ui_language == 1 ? M + cw + G : M;
+  const int x2 = ui_language == 1 ? M : M + cw + G;
 
   lv_obj_t *c1 = section(content, "CONNECTION", x1, y0, cw, 4, rh);
   row(c1, 0, rh, "Wi-Fi", &st_wifi_val, open_wifi);
