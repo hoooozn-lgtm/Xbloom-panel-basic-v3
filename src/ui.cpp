@@ -1678,30 +1678,40 @@ void build_detail() {
   char n[4];
   snprintf(n, sizeof n, "%d", r.n_pours);
   lv_obj_t *num = text(hdr, n, &inter_120_bold, ghost);
-  baseline_align(num, LV_ALIGN_BOTTOM_RIGHT, -16, -6);
+  baseline_align(num, ui_language == 1 ? LV_ALIGN_BOTTOM_LEFT : LV_ALIGN_BOTTOM_RIGHT,
+                 ui_language == 1 ? 16 : -16, -6);
   lv_obj_t *pw = text(hdr, "POURS", &inter_26b, ghost);
-  lv_obj_align(pw, LV_ALIGN_TOP_RIGHT, -16, 12);
+  lv_obj_align(pw, ui_language == 1 ? LV_ALIGN_TOP_LEFT : LV_ALIGN_TOP_RIGHT,
+               ui_language == 1 ? 16 : -16, 12);
   lv_obj_t *cup = cup_icon(hdr, r.cup_type, ink);
-  lv_obj_set_pos(cup, 20, 20);
+  lv_obj_align(cup, ui_language == 1 ? LV_ALIGN_TOP_RIGHT : LV_ALIGN_TOP_LEFT,
+               ui_language == 1 ? -20 : 20, 20);
   lv_obj_t *cl = text(hdr, recipes::cup_name(r.cup_type), &inter_20, ink);
-  lv_obj_set_pos(cl, 52, 17);
+  lv_obj_align(cl, ui_language == 1 ? LV_ALIGN_TOP_RIGHT : LV_ALIGN_TOP_LEFT,
+               ui_language == 1 ? -52 : 52, 17);
   lv_obj_t *name = text(hdr, r.name, &inter_20, dark);
   lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
   lv_obj_set_width(name, D_LEFT_W - 140);
-  lv_obj_set_pos(name, 20, 66);
+  lv_obj_align(name, ui_language == 1 ? LV_ALIGN_TOP_RIGHT : LV_ALIGN_TOP_LEFT,
+               ui_language == 1 ? -20 : 20, 66);
+  lv_obj_set_style_base_dir(name, ui_language == 1 ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
+  lv_obj_set_style_text_align(name, ui_language == 1 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   char buf[48];
   snprintf(buf, sizeof buf, "1:%g", ratio_of(r));
   lv_obj_t *ratio = text(hdr, buf, &inter_34b, dark);
-  baseline_align(ratio, LV_ALIGN_BOTTOM_LEFT, 20, 22);
+  baseline_align(ratio, ui_language == 1 ? LV_ALIGN_BOTTOM_RIGHT : LV_ALIGN_BOTTOM_LEFT,
+                 ui_language == 1 ? -20 : 20, 22);
   lv_obj_t *sep = box(hdr, 0, 0, 2, 30, 0, 0);
   lv_obj_set_style_bg_color(sep, dark, 0);
   lv_obj_set_style_bg_opa(sep, LV_OPA_40, 0);
   lv_obj_update_layout(ratio);
-  lv_obj_align_to(sep, ratio, LV_ALIGN_OUT_RIGHT_MID, 12, 2);
+  lv_obj_align_to(sep, ratio, ui_language == 1 ? LV_ALIGN_OUT_LEFT_MID : LV_ALIGN_OUT_RIGHT_MID,
+                  ui_language == 1 ? -12 : 12, 2);
   snprintf(buf, sizeof buf, "%.0fml", r.total_water());
   lv_obj_t *vol = text(hdr, buf, &inter_34b, dark);
   lv_obj_update_layout(sep);
-  baseline_align(vol, LV_ALIGN_BOTTOM_LEFT, lv_obj_get_x(sep) + 14, 22);
+  baseline_align(vol, ui_language == 1 ? LV_ALIGN_BOTTOM_RIGHT : LV_ALIGN_BOTTOM_LEFT,
+                 ui_language == 1 ? lv_obj_get_x(sep) - 14 : lv_obj_get_x(sep) + 14, 22);
 
   // ---- stats (Dose / Grind / RPM; live readings while brewing) ----
   lv_obj_t *st = box(scr_detail, D_LEFT_X, D_STATS_Y, D_LEFT_W, D_STATS_H, 0x2C2C2E, R_SM);
