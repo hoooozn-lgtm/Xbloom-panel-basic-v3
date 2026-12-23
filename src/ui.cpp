@@ -957,7 +957,7 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_set_style_border_width(d, 0, 0);
   lv_obj_set_style_radius(d, 10, 0);
   lv_obj_set_style_text_color(d, hex(TEXT), 0);
-  lv_obj_set_style_text_font(d, &inter_16, 0);
+  lv_obj_set_style_text_font(d, ui_language == 1 ? &font_cairo_arabic_16 : &inter_16, 0);
   lv_obj_set_style_pad_hor(d, 12, 0);
   lv_obj_set_style_pad_ver(d, 9, 0);
   lv_obj_set_style_text_font(d, &lv_font_montserrat_14, LV_PART_INDICATOR);  // the arrow is an icon glyph
@@ -967,7 +967,7 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_set_style_border_width(l, 0, 0);
   lv_obj_set_style_radius(l, 12, 0);
   lv_obj_set_style_text_color(l, hex(TEXT), 0);
-  lv_obj_set_style_text_font(l, &inter_20, 0);
+  lv_obj_set_style_text_font(l, ui_language == 1 ? &font_cairo_arabic_20 : &inter_20, 0);
   lv_obj_set_style_text_line_space(l, 18, 0);
   lv_obj_set_style_pad_all(l, 10, 0);
   lv_obj_set_style_max_height(l, 300, 0);
@@ -1017,7 +1017,8 @@ void build_settings_page(lv_obj_t *page) {
   lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_t *t = text(content, tr("Settings"), &inter_34b, hex(TEXT));
   lv_obj_set_pos(t, M, SB + 2);
-  const int rh = 52, cw = (W - 2 * M - G) / 2, y0 = 84;\n  const int x1 = ui_language == 1 ? M + cw + G : M;\n  const int x2 = ui_language == 1 ? M : M + cw + G;
+  const int rh = 52, cw = (W - 2 * M - G) / 2, y0 = 84;
+  const int x1 = ui_language == 1 ? M + cw + G : M;\n  const int x2 = ui_language == 1 ? M : M + cw + G;
 
   lv_obj_t *c1 = section(content, "CONNECTION", x1, y0, cw, 4, rh);
   row(c1, 0, rh, "Wi-Fi", &st_wifi_val, open_wifi);
