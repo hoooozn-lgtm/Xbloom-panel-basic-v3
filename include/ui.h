@@ -1,6 +1,7 @@
 #pragma once
 
 namespace ui {
+const char *translate(const char *text); // translate user-facing UI copy for auxiliary screens
 void begin();  // build the screens
 void tick();   // call from loop(): applies Bluetooth and network events to the screen
 
