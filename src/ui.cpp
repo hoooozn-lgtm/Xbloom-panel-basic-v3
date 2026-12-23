@@ -42,7 +42,7 @@ const char *tr(const char *s) {
     {"Recipes", "الوصفات"}, {"Settings", "الإعدادات"},
     {"CONNECTION", "الاتصال"}, {"SCREEN", "الشاشة"}, {"ABOUT", "حول"},
     {"Wi-Fi", "Wi-Fi"}, {"Software update", "تحديث البرنامج"},
-    {"xBloom account", "حساب xBloom"}, {"Sync now", "زامن الآن"},
+    {"xBloom account", "حساب xBloom"},
     {"Clock when idle", "الساعة عند الخمول"}, {"Sleep after", "إيقاف الشاشة بعد"},
     {"Clock colour", "لون الساعة"}, {"Brightness", "سطوع الإضاءة"}, {"Off at night (11 PM-6 AM)", "إيقاف ليلاً (11م-6ص)"},
     {"Machine", "الماكينة"}, {"Not connected", "غير متصل"},
@@ -932,6 +932,8 @@ void build_settings_page(lv_obj_t *page) {
   lv_obj_set_scroll_dir(page, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_set_scroll_snap_y(page, LV_SCROLL_SNAP_NONE);
+  lv_obj_add_flag(page, LV_OBJ_FLAG_SCROLL_ELASTIC | LV_OBJ_FLAG_SCROLL_MOMENTUM);
+  lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_set_style_pad_bottom(page, 20, LV_PART_MAIN);
 
   lv_obj_t *t = text(page, "Settings", &inter_34b, hex(TEXT));
@@ -1121,7 +1123,7 @@ TextDone te_done = nullptr;
 bool te_allow_arabic = true;
 bool te_input_arabic = false;
 lv_obj_t *te_back_to = nullptr, *te_show_btn, *te_action_lbl;
-lv_obj_t *te_keyboard = nullptr, *te_lang_globe = nullptr;
+lv_obj_t *te_keyboard = nullptr;
 
 static const char *arabic_keyboard_map[] = {
   "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", LV_SYMBOL_BACKSPACE, "\n",
@@ -1194,34 +1196,6 @@ void build_text_entry() {
   lv_obj_t *act = pill(scr_pass, W - M - 120, 100, 120, 56, "Join", 0xFFFFFF, 0x000000, te_submit);
   te_action_lbl = lv_obj_get_child(act, 0);
 
-  te_lang_globe = pill(scr_pass, W - M - 54, 160, 44, 36, "◎", 0x2C2C2E, TEXT,
-                       [](lv_event_t *) { set_keyboard_language(!te_input_arabic); });
-  show(lv_obj_get_child(te_lang_globe, 0), false);
-  lv_obj_t *globe = lv_obj_create(te_lang_globe);
-  lv_obj_remove_style_all(globe);
-  lv_obj_set_size(globe, 22, 22);
-  lv_obj_center(globe);
-  lv_obj_set_style_radius(globe, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_border_width(globe, 2, 0);
-  lv_obj_set_style_border_color(globe, hex(TEXT), 0);
-  lv_obj_set_style_bg_opa(globe, LV_OPA_TRANSP, 0);
-  lv_obj_remove_flag(globe, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_remove_flag(globe, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_t *vertical = lv_obj_create(globe);
-  lv_obj_remove_style_all(vertical);
-  lv_obj_set_size(vertical, 9, 18);
-  lv_obj_center(vertical);
-  lv_obj_set_style_radius(vertical, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_border_width(vertical, 1, 0);
-  lv_obj_set_style_border_color(vertical, hex(TEXT), 0);
-  lv_obj_set_style_bg_opa(vertical, LV_OPA_TRANSP, 0);
-  lv_obj_t *horizontal = lv_obj_create(globe);
-  lv_obj_remove_style_all(horizontal);
-  lv_obj_set_size(horizontal, 18, 1);
-  lv_obj_center(horizontal);
-  lv_obj_set_style_bg_color(horizontal, hex(TEXT), 0);
-  lv_obj_set_style_bg_opa(horizontal, LV_OPA_COVER, 0);
-
   te_keyboard = lv_keyboard_create(scr_pass);
   lv_obj_set_size(te_keyboard, W, H - 204);
   lv_obj_align(te_keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
@@ -1242,6 +1216,13 @@ void build_text_entry() {
   lv_obj_set_style_border_width(te_keyboard, 0, LV_PART_ITEMS);
   lv_obj_set_style_shadow_width(te_keyboard, 0, LV_PART_ITEMS);
   lv_obj_add_event_cb(te_keyboard, te_submit, LV_EVENT_READY, nullptr);
+  lv_obj_add_event_cb(te_keyboard, [](lv_event_t *e) {
+    if (lv_event_get_code(e) != LV_EVENT_LONG_PRESSED || !te_allow_arabic) return;
+    lv_obj_t *kb = (lv_obj_t *)lv_event_get_target(e);
+    uint32_t id = lv_buttonmatrix_get_selected_button(kb);
+    const char *key = lv_buttonmatrix_get_button_text(kb, id);
+    if (key && strcmp(key, " ") == 0) set_keyboard_language(!te_input_arabic);
+  }, LV_EVENT_LONG_PRESSED, nullptr);
   lv_obj_add_event_cb(te_keyboard, [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, LV_EVENT_CANCEL, nullptr);
 }
 void open_text_entry(const char *title, const char *initial, const char *placeholder, bool secret,
@@ -1256,7 +1237,6 @@ void open_text_entry(const char *title, const char *initial, const char *placeho
   set_text(pw_show_lbl, "Show");
   set_text(te_action_lbl, action);
   show(te_show_btn, secret);
-  show(te_lang_globe, te_allow_arabic);
   lv_obj_set_size(pw_ta, W - 2 * M - (secret ? 2 : 1) * (120 + 12), 56);
   te_back_to = back_to;
   te_done = done;
