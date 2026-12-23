@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Validate Arabic glyph coverage and generate merged LVGL fonts.
 
-Cairo supplies the Latin glyphs; Noto Sans Arabic supplies Arabic base and
-presentation-form glyphs because LVGL 9.1 Arabic shaping emits presentation
-forms which Cairo's cmap does not contain.
+Cairo supplies the Arabic and Latin glyphs. Noto Sans Arabic is used only for
+Arabic presentation-form codepoints absent from Cairo, as required by LVGL 9.1.
 Requires fonttools, Node.js, lv_font_conv (via npx), and fonts-noto-core.
 """
 from pathlib import Path
@@ -18,7 +17,7 @@ CAIRO_SOURCE = ROOT / "assets/fonts/Cairo[slnt,wght].ttf"
 OUT = ROOT / "src"
 SIZES = (16, 20, 26)
 LATIN_RANGES = ("0x20-0x7F",)
-ARABIC_RANGES = ("0x600-0x6FF", "0xFB50-0xFDFF", "0xFE70-0xFEFF")
+ARABIC_RANGES = ("0x0620-0x064A", "0x0660-0x066D", "0x066E-0x06D3", "0x06D5", "0xFE80-0xFEFC")
 REQUIRED_ARABIC = {
     0x0621, 0x0622, 0x0623, 0x0625, 0x0624, 0x0626, 0x0627,
     0x0648, 0x0649, 0x064A,
@@ -36,15 +35,23 @@ def main():
     if not CAIRO_SOURCE.is_file():
         raise SystemExit(f"Missing Cairo source font: {CAIRO_SOURCE}")
 
+    if not NOTO_CANDIDATES:
+        raise SystemExit("Noto Sans Arabic fallback was not found; install fonts-noto-core")
+    NOTO_SOURCE = next((p for p in NOTO_CANDIDATES if "Regular" in p.name), NOTO_CANDIDATES[0])
+
     variable = TTFont(CAIRO_SOURCE)
     axes = {axis.axisTag for axis in variable["fvar"].axes}
     if not {"wght", "slnt"}.issubset(axes):
         raise SystemExit(f"Unexpected Cairo variable axes: {sorted(axes)}")
 
     missing = sorted(REQUIRED_ARABIC - cmap_of(variable))
-    if missing:
-        formatted = ", ".join(f"U+{cp:04X}" for cp in missing)
-        raise SystemExit(f"Noto Sans Arabic is missing required Arabic glyphs: {formatted}")
+    fallback = TTFont(NOTO_SOURCE)
+    fallback_missing = sorted(set(missing) - cmap_of(fallback))
+    if fallback_missing:
+        formatted = ", ".join(f"U+{cp:04X}" for cp in fallback_missing)
+        raise SystemExit(f"Arabic fallback is missing required presentation glyphs: {formatted}")
+    print("Cairo missing presentation forms (Noto fallback only): " +
+          (", ".join(f"U+{cp:04X}" for cp in missing) if missing else "none"))
 
     with tempfile.TemporaryDirectory() as tmp:
         static_path = Path(tmp) / "Cairo-Arabic-Regular.ttf"
@@ -61,6 +68,10 @@ def main():
                 command.extend(["-r", glyph_range])
             for glyph_range in ARABIC_RANGES:
                 command.extend(["-r", glyph_range])
+            if missing:
+                command.extend(["--font", str(NOTO_SOURCE)])
+                for cp in missing:
+                    command.extend(["-r", f"0x{cp:X}"])
             command.extend([
                 "--size", str(size),
                 "--format", "lvgl",
