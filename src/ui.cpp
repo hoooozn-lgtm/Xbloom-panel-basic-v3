@@ -1406,7 +1406,7 @@ void open_text_entry(const char *title, const char *initial, const char *placeho
   set_text(pw_title, title);
   lv_textarea_set_max_length(pw_ta, 0);
   lv_textarea_set_text(pw_ta, "");
-  lv_textarea_set_placeholder_text(pw_ta, placeholder);
+  lv_textarea_set_placeholder_text(pw_ta, tr(placeholder));
   lv_textarea_set_password_mode(pw_ta, false);
   set_text(pw_show_lbl, "Show");
   set_text(te_action_lbl, action);
@@ -2532,10 +2532,11 @@ void refresh_account() {
     const time_t ls = cloud::last_sync();
     if (ls && localtime_r(&ls, &t)) {
       int h = t.tm_hour % 12;
-      snprintf(when, sizeof when, "at %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
+      if (ui_language) snprintf(when, sizeof when, "في %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "ص" : "م");
+      else snprintf(when, sizeof when, "at %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
     }
     if (ui_language) {
-      snprintf(buf, sizeof buf, "%d منشأة  |  %d مشتركة\\nآخر مزامنة %s%s", mine, shared, when,
+      snprintf(buf, sizeof buf, "%d منشأة  |  %d مشتركة\nآخر مزامنة %s%s", mine, shared, when,
                cloud::busy() ? "  (جار المزامنة...)" : "");
     } else {
       snprintf(buf, sizeof buf, "%d created  |  %d shared\nLast synced %s%s", mine, shared, when,
