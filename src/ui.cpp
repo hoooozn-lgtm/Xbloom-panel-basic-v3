@@ -23,9 +23,9 @@
 #include "ui_theme.h"
 #include "dotfx.h"
 
-LV_FONT_DECLARE(font_cairo_notoarabic_16);
-LV_FONT_DECLARE(font_cairo_notoarabic_20);
-LV_FONT_DECLARE(font_cairo_notoarabic_26);
+LV_FONT_DECLARE(font_cairo_arabic_16);
+LV_FONT_DECLARE(font_cairo_arabic_20);
+LV_FONT_DECLARE(font_cairo_arabic_26);
 
 using th::hex;
 using namespace th;
@@ -219,8 +219,8 @@ void set_text(lv_obj_t *l, const char *t) {
                            [l](const auto &entry) { return entry.first == l; });
     const lv_font_t *base_font = it == arabic_font_restore.end() ? current_font : it->second;
     const int line_height = base_font ? lv_font_get_line_height(base_font) : 20;
-    const lv_font_t *arabic_font = line_height <= 18 ? &font_cairo_notoarabic_16 :
-                                   line_height <= 22 ? &font_cairo_notoarabic_20 : &font_cairo_notoarabic_26;
+    const lv_font_t *arabic_font = line_height <= 18 ? &font_cairo_arabic_16 :
+                                   line_height <= 22 ? &font_cairo_arabic_20 : &font_cairo_arabic_26;
     if (it == arabic_font_restore.end()) {
       arabic_font_restore.push_back({l, base_font});
       lv_obj_add_event_cb(l, [](lv_event_t *e) {
@@ -1145,7 +1145,7 @@ bool arabic_keyboard_map_applied = false;
 void update_text_entry_direction(bool arabic) {
   lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
   lv_obj_set_style_text_align(pw_ta, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
-  lv_obj_set_style_text_font(pw_ta, arabic ? &font_cairo_notoarabic_20 : &inter_20, 0);
+  lv_obj_set_style_text_font(pw_ta, arabic ? &font_cairo_arabic_20 : &inter_20, 0);
 }
 void set_keyboard_language(bool arabic) {
   if (!te_keyboard || !pw_ta) return;
@@ -1158,7 +1158,7 @@ void set_keyboard_language(bool arabic) {
     lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC,
                         arabic_keyboard_map, arabic_keyboard_ctrl_map);
     arabic_keyboard_map_applied = true;
-    lv_obj_set_style_text_font(te_keyboard, &font_cairo_notoarabic_20, LV_PART_ITEMS);
+    lv_obj_set_style_text_font(te_keyboard, &font_cairo_arabic_20, LV_PART_ITEMS);
   } else {
     lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
     lv_obj_set_style_text_font(te_keyboard, &lv_font_montserrat_20, LV_PART_ITEMS);
