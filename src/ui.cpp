@@ -117,7 +117,7 @@ const char *tr(const char *s) {
     {"Join", "اتصال"},
     {"Join \"%s\"", "اتصال بشبكة \"%s\""},
     {"Restart the panel to apply language.", "أعد تشغيل الشاشة لتطبيق اللغة."},
-    {"1 min\\n3 min\\n5 min\\n10 min\\nNever", "دقيقة واحدة\\n3 دقائق\\n5 دقائق\\n10 دقائق\\nأبدا"},
+    {"1 min\n3 min\n5 min\n10 min\nNever", "دقيقة واحدة\n3 دقائق\n5 دقائق\n10 دقائق\nأبدا"},
     {"White\\nBlue\\nBrown", "أبيض\\nأزرق\\nبني"},
     {"Bloom", "التزهير"},
     {"Starter", "مبدئية"},
