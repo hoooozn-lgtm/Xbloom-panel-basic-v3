@@ -14,6 +14,8 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 ROOT = Path(__file__).resolve().parents[1]
 CAIRO_SOURCE = ROOT / "assets/fonts/Cairo[slnt,wght].ttf"
+NOTO_ROOT = Path("/usr/share/fonts")
+NOTO_CANDIDATES = sorted(NOTO_ROOT.rglob("NotoSansArabic*.ttf"))
 OUT = ROOT / "src"
 SIZES = (16, 20, 26)
 LATIN_RANGES = ("0x20-0x7F",)
