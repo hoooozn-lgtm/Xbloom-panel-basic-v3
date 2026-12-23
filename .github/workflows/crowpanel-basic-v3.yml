@@ -46,6 +46,13 @@ jobs:
       - name: Build CrowPanel Basic 5.0 V3.0
         run: pio run -e crowpanel-basic-50-v3
 
+      - name: Run Arabic UTF-8 and lam-alef cursor tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I include \
+            test_native/text_entry_utf8_unit.cpp \
+            -o /tmp/text-entry-utf8-tests
+          /tmp/text-entry-utf8-tests
+
       - name: Run native xBloom protocol tests
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -I include \
