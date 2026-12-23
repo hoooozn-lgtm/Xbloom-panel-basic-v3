@@ -475,7 +475,7 @@ void build_brew() {
   const char *caps[2] = {"Scale", "Time"};
   for (int i = 0; i < 2; ++i) {
     bs_cap[i] = label(bs_layer, &inter_16, 0x8E8E93);
-    lv_label_set_text(bs_cap[i], caps[i]);
+    ui::set_label_text(bs_cap[i], caps[i]);
     lv_obj_set_pos(bs_cap[i], X + i * 170, 262);
     bs_stat[i][0] = label(bs_layer, &inter_34b, 0xFFFFFF);
     bs_stat[i][1] = label(bs_layer, &inter_16, 0x9A9AA0);
@@ -519,8 +519,8 @@ void anim_tick(lv_timer_t *) {
 
 void intro_play(const char *name, const char *sub) {
   build();
-  lv_label_set_text(in_name, name);
-  lv_label_set_text(in_sub, sub);
+  ui::set_label_text(in_name, name);
+  ui::set_label_text(in_sub, sub);
   lv_obj_align(in_name, LV_ALIGN_TOP_MID, 0, 318);
   lv_obj_align(in_sub, LV_ALIGN_TOP_MID, 0, 368);
   lv_obj_set_style_bg_opa(in_layer, LV_OPA_COVER, 0);
@@ -539,7 +539,7 @@ void finish_play(const char *name, float grams, float ml, uint32_t ms) {
   lv_obj_add_flag(in_layer, LV_OBJ_FLAG_HIDDEN);
   brew_hide();
   ui::set_label_text(fn_title, "Enjoy");
-  lv_label_set_text(fn_name, name);
+  ui::set_label_text(fn_name, name);
   lv_obj_align(fn_title, LV_ALIGN_TOP_MID, 0, 290);
   lv_obj_align(fn_name, LV_ALIGN_TOP_MID, 0, 336);
   char v[3][16];
@@ -572,7 +572,7 @@ void brew_show(const char *name, void (*on_pause)(), void (*on_stop)()) {
   bs_on_stop = on_stop;
   bs_level = 0;
   bs_v = {};
-  lv_label_set_text(bs_name, name);
+  ui::set_label_text(bs_name, name);
   lv_obj_remove_flag(bs_layer, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(bs_layer);
   restart(bs_field);
@@ -583,7 +583,7 @@ void brew_update(const BrewView &v) {
   if (!bs_on) return;
   bs_v = v;
   ui::set_label_text(bs_title, v.paused ? "Paused" : v.pour_title);
-  lv_label_set_text(bs_sub, v.pour_sub);
+  ui::set_label_text(bs_sub, v.pour_sub);
   char b[24];
   snprintf(b, sizeof b, "%.0f", v.water_ml);
   lv_label_set_text(bs_water, b);
