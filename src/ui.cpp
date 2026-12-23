@@ -1051,7 +1051,7 @@ void build_settings_page(lv_obj_t *page) {
   st_sleep_dd = dropdown(rsl, "1 min\n3 min\n5 min\n10 min\nNever", [](lv_event_t *e) {
     static const int opts[] = {1, 3, 5, 10, 0};
     net::set_pref_sleep_min(opts[lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 5]);
-  , true);
+  }, true);
   lv_obj_t *rcc = row(c2, 2, rh, "Clock colour", nullptr, nullptr);
   st_ccolor_dd = dropdown(rcc, ui_language == 1 ? "أبيض\nأزرق\nبني" : "White\nBlue\nBrown", [](lv_event_t *e) {
     net::set_pref_clock_color(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 3);
@@ -1064,7 +1064,7 @@ void build_settings_page(lv_obj_t *page) {
   language_dd = dropdown(rl, "ENGLISH\nARABIC", [](lv_event_t *e) {
     save_language(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) == 1 ? 1 : 0);
     show_toast("Restart the panel to apply language.");
-  , true);
+  }, true);
   lv_dropdown_set_selected(language_dd, ui_language);
   refresh_screen_prefs();
 
