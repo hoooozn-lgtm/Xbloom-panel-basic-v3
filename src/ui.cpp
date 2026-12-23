@@ -132,6 +132,11 @@ const char *tr(const char *s) {
     {"French Press", "فرنش برس"},
     {"Cold Brew", "قهوة باردة"},
     {"Edits sync both ways.", "تتم مزامنة التعديلات في الاتجاهين."},
+    {"Connect to Wi-Fi first", "اتصل بشبكة Wi-Fi أولا"},
+    {"Bluetooth write failed", "فشل إرسال أمر Bluetooth"},
+    {"No reply from machine", "لا يوجد رد من الماكينة"},
+    {"Machine is asleep", "الماكينة في وضع السكون"},
+    {"Sign in with your xBloom app email and password to bring your recipes to the panel. Edits sync both ways.", "سجل الدخول ببريدك وكلمة مرور تطبيق xBloom لنقل وصفاتك إلى الشاشة. تتم مزامنة التعديلات في الاتجاهين."},
   };
   for (const auto &p : words) if (strcmp(s, p.en) == 0) return p.ar;
   if (strncmp(s, "Installed version ", 18) == 0) {
@@ -2529,8 +2534,13 @@ void refresh_account() {
       int h = t.tm_hour % 12;
       snprintf(when, sizeof when, "at %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
     }
-    snprintf(buf, sizeof buf, "%d created  |  %d shared\nLast synced %s%s", mine, shared, when,
+    if (ui_language) {
+      snprintf(buf, sizeof buf, "%d منشأة  |  %d مشتركة\\nآخر مزامنة %s%s", mine, shared, when,
+               cloud::busy() ? "  (جار المزامنة...)" : "");
+    } else {
+      snprintf(buf, sizeof buf, "%d created  |  %d shared\nLast synced %s%s", mine, shared, when,
              cloud::busy() ? "  (syncing...)" : "");
+    }
     set_text(ac_sub, buf);
     set_text(ac_primary_lbl, cloud::busy() ? "Syncing..." : "Sync now");
   } else {
