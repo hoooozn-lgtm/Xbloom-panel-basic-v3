@@ -917,7 +917,7 @@ lv_obj_t *toggle(lv_obj_t *row_obj, bool on, lv_event_cb_t cb) {
 }
 
 // A compact dark drop-down list on the right of a settings row.
-lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
+lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb, bool english_font = false) {
   lv_obj_t *d = lv_dropdown_create(row_obj);
   lv_dropdown_set_options_static(d, options);
   lv_obj_set_size(d, 140, 38);
@@ -928,7 +928,7 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_set_style_border_width(d, 0, 0);
   lv_obj_set_style_radius(d, 10, 0);
   lv_obj_set_style_text_color(d, hex(TEXT), 0);
-  lv_obj_set_style_text_font(d, &inter_16, 0);
+  lv_obj_set_style_text_font(d, english_font ? &lv_font_montserrat_14 : &inter_16, 0);
   lv_obj_set_style_pad_hor(d, 12, 0);
   lv_obj_set_style_pad_ver(d, 9, 0);
   lv_obj_set_style_text_font(d, &lv_font_montserrat_14, LV_PART_INDICATOR);  // the arrow is an icon glyph
@@ -938,7 +938,7 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_set_style_border_width(l, 0, 0);
   lv_obj_set_style_radius(l, 12, 0);
   lv_obj_set_style_text_color(l, hex(TEXT), 0);
-  lv_obj_set_style_text_font(l, &inter_20, 0);
+  lv_obj_set_style_text_font(l, english_font ? &lv_font_montserrat_14 : &inter_20, 0);
   lv_obj_set_style_text_line_space(l, 18, 0);
   lv_obj_set_style_pad_all(l, 10, 0);
   lv_obj_set_style_max_height(l, 300, 0);
@@ -1013,7 +1013,7 @@ void build_settings_page(lv_obj_t *page) {
   st_sleep_dd = dropdown(rsl, "1 min\n3 min\n5 min\n10 min\nNever", [](lv_event_t *e) {
     static const int opts[] = {1, 3, 5, 10, 0};
     net::set_pref_sleep_min(opts[lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 5]);
-  });
+  }, true);
   lv_obj_t *rcc = row(c2, 2, rh, "Clock colour", nullptr, nullptr);
   st_ccolor_dd = dropdown(rcc, "White\nBlue\nBrown", [](lv_event_t *e) {
     net::set_pref_clock_color(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 3);
