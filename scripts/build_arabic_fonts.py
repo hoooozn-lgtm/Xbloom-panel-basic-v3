@@ -6,6 +6,7 @@ Arabic presentation-form codepoints absent from Cairo, as required by LVGL 9.1.
 Requires fonttools, Node.js, lv_font_conv (via npx), and fonts-noto-core.
 """
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -71,7 +72,42 @@ def cmap_of(font):
         cmap.update(table.cmap.keys())
     return cmap
 
+def validate_keyboard_labels():
+    ui_source = (ROOT / "src/ui.cpp").read_text(encoding="utf-8")
+    match = re.search(
+        r"static const char \\*arabic_keyboard_map\\[\\]\\s*=\\s*\\{(.*?)\\};",
+        ui_source,
+        re.DOTALL,
+    )
+    if not match:
+        raise SystemExit("Arabic keyboard map was not found in src/ui.cpp")
+
+    labels = re.findall(r'"([^"\\\\]*)"', match.group(1))
+    keyboard_chars = {
+        ord(ch)
+        for label in labels
+        for ch in label
+        if 0x0600 <= ord(ch) <= 0x06FF
+    }
+    if keyboard_chars != ARABIC_KEYBOARD_CHARS:
+        missing = sorted(ARABIC_KEYBOARD_CHARS - keyboard_chars)
+        unexpected = sorted(keyboard_chars - ARABIC_KEYBOARD_CHARS)
+        raise SystemExit(
+            "Arabic keyboard character list mismatch; missing: "
+            + ", ".join(f"U+{cp:04X}" for cp in missing)
+            + "; unexpected: "
+            + ", ".join(f"U+{cp:04X}" for cp in unexpected)
+        )
+
+    lv_conf = (ROOT / "include/lv_conf.h").read_text(encoding="utf-8")
+    if not re.search(r"^\\s*#define\\s+LV_USE_ARABIC_PERSIAN_CHARS\\s+1\\s*$", lv_conf, re.MULTILINE):
+        raise SystemExit("LVGL Arabic/Persian contextual shaping is not enabled")
+
+    print(f"Arabic keyboard labels validated: {len(keyboard_chars)} source characters")
+    print("LVGL Arabic/Persian contextual shaping: enabled")
+
 def main():
+    validate_keyboard_labels()
     if not CAIRO_SOURCE.is_file():
         raise SystemExit(f"Missing Cairo source font: {CAIRO_SOURCE}")
 
