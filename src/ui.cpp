@@ -1466,11 +1466,11 @@ void open_password(const char *ssid) {
   strlcpy(pw_ssid, ssid, sizeof pw_ssid);
   char buf[64];
   snprintf(buf, sizeof buf, "Join \"%s\"", ssid);
-  open_text_entry(buf, "", "Password", true, "Join", scr_wifi, [](const char *t) {
+  open_text_entry("", "", "", true, "Join", scr_wifi, [](const char *t) {
     net::join(pw_ssid, t);
     refresh_wifi_status();
     load(scr_wifi, Anim::PopRight);
-  });
+  }, 63, false);
 }
 
 // ---- software update ------------------------------------------------------
@@ -2645,7 +2645,7 @@ void build_account() {
     if (net::state() != net::Wifi::Connected) return show_toast("Connect to Wi-Fi first (Settings > Wi-Fi)");
     open_text_entry("Email", cloud::email(), "you@example.com", false, "Next", scr_account, [](const char *t) {
       strlcpy(ac_email, t, sizeof ac_email);
-      open_text_entry("Password", "", "xBloom password", true, "Sign in", scr_account, [](const char *pw) {
+      open_text_entry("", "", "", true, "Sign in", scr_account, [](const char *pw) {
         cloud::sign_in(ac_email, pw);
         refresh_account();
         load(scr_account, Anim::PopRight);
