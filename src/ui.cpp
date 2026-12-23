@@ -56,7 +56,7 @@ const char *tr(const char *s) {
     {"Recipes saved from share links appear here.", "الوصفات المحفوظة من روابط المشاركة تظهر هنا."},
     {"Sign in under Settings to bring in your recipes.", "سجل الدخول من الإعدادات لجلب وصفاتك."},
     {"My Recipes", "وصفاتي"}, {"+  New", "+ جديد"}, {"Not signed in", "لم تسجل الدخول"},
-    {"Syncing...", "جار المزامنة..."}, {"Looking for networks...", "جار البحث عن الشبكات..."},
+    {"Syncing...", "جار المزامنة..."}, {"Looking for networks...", "جاري البحث عن الشبكات..."},
     {"No networks found", "لم يتم العثور على شبكات"}, {"Secured", "محمية"}, {"Open", "مفتوحة"},
     {"Choose your network from the list.", "اختر شبكتك من القائمة."},
     {"Connecting...", "جار الاتصال..."}, {"Wrong password. Tap the network to try again.", "كلمة المرور خاطئة. اضغط الشبكة للمحاولة مجددا."},
@@ -110,7 +110,7 @@ const char *tr(const char *s) {
     {"Grind size", "درجة الطحن"},
     {"Coffee to water ratio", "نسبة القهوة إلى الماء"},
     {"Rotation per minute", "سرعة الدوران"},
-    {"Sync now", "مزامنة الآن"},
+    {"Sync now", "SYNC NOW"},
     {"Syncing...", "جار المزامنة..."},
     {"Synced", "تمت المزامنة"},
     {"Connected", "متصل"},
@@ -1015,7 +1015,7 @@ void build_settings_page(lv_obj_t *page) {
     net::set_pref_sleep_min(opts[lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 5]);
   });
   lv_obj_t *rcc = row(c2, 2, rh, "Clock colour", nullptr, nullptr);
-  st_ccolor_dd = dropdown(rcc, tr("White\nBlue\nBrown"), [](lv_event_t *e) {
+  st_ccolor_dd = dropdown(rcc, "White\nBlue\nBrown", [](lv_event_t *e) {
     net::set_pref_clock_color(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 3);
   });
   lv_obj_t *r2 = row(c2, 3, rh, "Off at night (11 PM-6 AM)", nullptr, nullptr);
@@ -1238,7 +1238,7 @@ static const char *english_lower_map[] = {
   "1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "DEL", "\n",
   "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", "ENTER", "\n",
   "_", "-", "z", "x", "c", "v", "b", "n", "m", ".", ",", ":", "\n",
-  "CANCEL", "أب", "LEFT", " ", "RIGHT", "JOIN", ""
+  "CANCEL", "AR - EN", "LEFT", " ", "RIGHT", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t english_lower_ctrl[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, 4,4,4,4,4,4,4,4,4,4,7,
@@ -1251,7 +1251,7 @@ static const char *english_upper_map[] = {
   "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "DEL", "\n",
   "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", "ENTER", "\n",
   "_", "-", "Z", "X", "C", "V", "B", "N", "M", ".", ",", ":", "\n",
-  "CANCEL", "أب", "LEFT", " ", "RIGHT", "JOIN", ""
+  "CANCEL", "AR - EN", "LEFT", " ", "RIGHT", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t english_upper_ctrl[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, 4,4,4,4,4,4,4,4,4,4,7,
@@ -1264,7 +1264,7 @@ static const char *english_special_map[] = {
   "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\n",
   "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
   "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
-  "CANCEL", "أب", "LEFT", " ", "RIGHT", "JOIN", ""
+  "CANCEL", "AR - EN", "LEFT", " ", "RIGHT", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t english_special_ctrl[] = {
   1,1,1,1,1,1,1,1,1,1,2,
@@ -1277,7 +1277,7 @@ static const char *arabic_keyboard_map[] = {
   "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "DEL", "\n",
   "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", "DEL", "\n",
   "ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د", "أ", "إ", "ئ", "\n",
-  "CANCEL", "abc", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
+  "CANCEL", "AR - EN", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5,
@@ -1371,7 +1371,7 @@ void build_text_entry() {
     const char *key = lv_buttonmatrix_get_button_text(kb, id);
     if (!key) return;
     if (strcmp(key, "abc") == 0) { set_keyboard_language(false); return; }
-    if (strcmp(key, "أب") == 0) { if (te_allow_arabic) set_keyboard_language(true); return; }
+    if (strcmp(key, "AR - EN") == 0) { if (te_allow_arabic) set_keyboard_language(!te_input_arabic); return; }
     if (strcmp(key, "ABC") == 0) {
       lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_UPPER);
       lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, english_upper_map, english_upper_ctrl);
