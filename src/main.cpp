@@ -20,9 +20,15 @@
 
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
 static SemaphoreHandle_t vsync_sem = nullptr;
+// Diagnostic counters: observe RGB/VSYNC health without changing display timing.
+static volatile uint32_t rgb_vsync_count = 0;
+static uint32_t rgb_flush_count = 0;
+static uint32_t rgb_draw_error_count = 0;
+static uint32_t rgb_vsync_timeout_count = 0;
 
 static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
   if (!vsync_sem) return false;
+  ++rgb_vsync_count;
   BaseType_t woken = pdFALSE;
   xSemaphoreGiveFromISR(vsync_sem, &woken);
   return woken == pdTRUE;
@@ -36,8 +42,14 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
   // would switch buffers before the frame is complete.
   if (lv_display_flush_is_last(disp) && vsync_sem && rgb_panel) {
     (void)xSemaphoreTake(vsync_sem, 0);  // discard a VSYNC from the previous frame
-    if (esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px) == ESP_OK)
-      (void)xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(100));
+    ++rgb_flush_count;
+    const esp_err_t draw_err = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
+    if (draw_err == ESP_OK) {
+      if (xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(100)) != pdTRUE)
+        ++rgb_vsync_timeout_count;
+    } else {
+      ++rgb_draw_error_count;
+    }
   }
   lv_display_flush_ready(disp);
 }
@@ -235,6 +247,16 @@ void setup() {
 }
 
 void loop() {
+  static uint32_t last_rgb_diag_ms = 0;
+  const uint32_t now = millis();
+  if (now - last_rgb_diag_ms >= 5000) {
+    last_rgb_diag_ms = now;
+    Serial.printf("[rgb-diag] vsync=%lu flush=%lu draw_err=%lu vsync_timeout=%lu\\n",
+                  (unsigned long)rgb_vsync_count,
+                  (unsigned long)rgb_flush_count,
+                  (unsigned long)rgb_draw_error_count,
+                  (unsigned long)rgb_vsync_timeout_count);
+  }
   ui::tick();
   update_screen_power();
   lv_timer_handler();
