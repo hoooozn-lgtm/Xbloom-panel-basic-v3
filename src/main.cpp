@@ -38,7 +38,7 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
       if (xSemaphoreTake(frame_done_sem, pdMS_TO_TICKS(100)) != pdTRUE)
         Serial.println("[display] frame completion timeout");
     } else {
-      Serial.printf("[display] draw bitmap failed: %s\\n", esp_err_to_name(err));
+      Serial.printf("[display] draw bitmap failed: %s\n", esp_err_to_name(err));
     }
   }
   lv_display_flush_ready(disp);
