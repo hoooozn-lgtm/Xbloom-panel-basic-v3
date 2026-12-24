@@ -260,7 +260,7 @@ void loop() {
     const uint32_t flushes = display_flush_count;
     const uint32_t timeouts = display_flush_timeout_count;
     const uint32_t max_flush_ms = display_flush_max_ms;
-    rgb_frame_complete_count = 0;
+    rgb_vsync_diag_count = 0;
     display_flush_count = 0;
     display_flush_timeout_count = 0;
     display_flush_max_ms = 0;
