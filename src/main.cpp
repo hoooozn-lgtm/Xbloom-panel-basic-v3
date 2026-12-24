@@ -278,7 +278,7 @@ void loop() {
   const uint32_t now = millis();
   if (now - last_rgb_diag_ms >= 5000) {
     last_rgb_diag_ms = now;
-    Serial.printf("[rgb-diag] vsync=%lu flush=%lu draw_err=%lu vsync_timeout=%lu\\n",
+    Serial.printf("[rgb-diag] vsync=%lu frame_done=%lu flush=%lu draw_err=%lu\n",
                   (unsigned long)rgb_vsync_count,
                   (unsigned long)rgb_frame_complete_count,
                   (unsigned long)rgb_flush_count,
