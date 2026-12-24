@@ -1275,7 +1275,7 @@ static const lv_buttonmatrix_ctrl_t english_special_ctrl[] = {
 };
 static const char *arabic_special_map[] = {
   "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\n",
-  "أب", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
+  "AR", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
   "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
   "CANCEL", "EN", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
 };
@@ -1395,11 +1395,6 @@ void build_text_entry() {
     if (strcmp(key, "abc") == 0) {
       lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_LOWER);
       lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_LOWER, english_lower_map, english_lower_ctrl);
-      return;
-    }
-    // Return from the Arabic symbols layout without changing its language.
-    if (strcmp(key, "أب") == 0) {
-      set_keyboard_language(true);
       return;
     }
     if (strcmp(key, "1#") == 0) {
