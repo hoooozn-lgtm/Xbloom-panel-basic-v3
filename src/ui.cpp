@@ -1322,7 +1322,7 @@ static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map[] = {
   4,4,4,4,4,4,4,4,4,4,4,4,
   1,1,1,1,1,1,1,1,1,1,1,1,1,
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
-  2,6,2,3,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+  2,6,2,3,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
 };
 void update_text_entry_direction(bool arabic) {
   lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
