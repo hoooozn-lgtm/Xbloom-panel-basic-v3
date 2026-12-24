@@ -110,7 +110,7 @@ const char *tr(const char *s) {
     {"Grind size", "درجة الطحن"},
     {"Coffee to water ratio", "نسبة القهوة إلى الماء"},
     {"Rotation per minute", "سرعة الدوران"},
-    {"Sync now", "مزامنة الآن"},
+    {"Sync now", "Sync now"},
     {"Syncing...", "جار المزامنة..."},
     {"Synced", "تمت المزامنة"},
     {"Connected", "متصل"},
@@ -1251,7 +1251,7 @@ static const char *english_upper_map[] = {
   "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "DEL", "\n",
   "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", "ENTER", "\n",
   "_", "-", "Z", "X", "C", "V", "B", "N", "M", ".", ",", ":", "\n",
-  "CANCEL", "أب", "LEFT", " ", "RIGHT", "JOIN", ""
+  "CANCEL", "AR", "LEFT", " ", "RIGHT", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t english_upper_ctrl[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, 4,4,4,4,4,4,4,4,4,4,7,
