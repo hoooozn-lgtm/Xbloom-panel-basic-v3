@@ -81,7 +81,7 @@ void touch_init() {
   for (uint8_t address : GT911_ADDRESSES) {
     if (gt911_read_at(address, GT911_PRODUCT_ID, product_id, sizeof(product_id))) {
       gt911_address = address;
-      Serial.printf("[touch] GT911 detected at 0x%02X, product ID %.4s\\n",
+      Serial.printf("[touch] GT911 detected at 0x%02X, product ID %.4s\n",
                     address, reinterpret_cast<const char *>(product_id));
       return;
     }
@@ -96,7 +96,7 @@ bool touch_read_point(int16_t &x, int16_t &y) {
   if (!status_ok) {
     if (millis() - last_diag_ms >= 1000) {
       last_diag_ms = millis();
-      Serial.printf("[touch-diag] address=0x%02X status-read=FAIL\\n", gt911_address);
+      Serial.printf("[touch-diag] address=0x%02X status-read=FAIL\n", gt911_address);
     }
     return false;
   }
@@ -123,7 +123,7 @@ bool touch_read_point(int16_t &x, int16_t &y) {
 
   if (millis() - last_diag_ms >= 500) {
     last_diag_ms = millis();
-    Serial.printf("[touch-diag] address=0x%02X status=0x%02X fresh=%u count=%u pressed=%u raw_x=%u raw_y=%u\\n",
+    Serial.printf("[touch-diag] address=0x%02X status=0x%02X fresh=%u count=%u pressed=%u raw_x=%u raw_y=%u\n",
                   gt911_address, status, (status >> 7) & 1, status & 0x0F,
                   pressed ? 1U : 0U, raw_x, raw_y);
   }
