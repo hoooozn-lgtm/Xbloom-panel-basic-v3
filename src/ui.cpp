@@ -1010,7 +1010,7 @@ void build_settings_page(lv_obj_t *page) {
     net::set_pref_clock(lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED));
   });
   lv_obj_t *rsl = row(c2, 1, rh, "Sleep after", nullptr, nullptr);
-  st_sleep_dd = dropdown(rsl, tr("1 min\n3 min\n5 min\n10 min\nNever"), [](lv_event_t *e) {
+  st_sleep_dd = dropdown(rsl, "1 min\n3 min\n5 min\n10 min\nNever", [](lv_event_t *e) {
     static const int opts[] = {1, 3, 5, 10, 0};
     net::set_pref_sleep_min(opts[lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 5]);
   });
@@ -1238,7 +1238,7 @@ static const char *english_lower_map[] = {
   "1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "DEL", "\n",
   "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", "ENTER", "\n",
   "_", "-", "z", "x", "c", "v", "b", "n", "m", ".", ",", ":", "\n",
-  "CANCEL", "أب", "LEFT", " ", "RIGHT", "JOIN", ""
+  "CANCEL", "AR", "LEFT", " ", "RIGHT", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t english_lower_ctrl[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, 4,4,4,4,4,4,4,4,4,4,7,
@@ -1277,7 +1277,7 @@ static const char *arabic_keyboard_map[] = {
   "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "DEL", "\n",
   "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", "DEL", "\n",
   "ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د", "أ", "إ", "ئ", "\n",
-  "CANCEL", "abc", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
+  "CANCEL", "EN", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5,
@@ -1370,8 +1370,8 @@ void build_text_entry() {
     const uint32_t id = lv_buttonmatrix_get_selected_button(kb);
     const char *key = lv_buttonmatrix_get_button_text(kb, id);
     if (!key) return;
-    if (strcmp(key, "abc") == 0) { set_keyboard_language(false); return; }
-    if (strcmp(key, "أب") == 0) { if (te_allow_arabic) set_keyboard_language(true); return; }
+    if (strcmp(key, "EN") == 0) { set_keyboard_language(false); return; }
+    if (strcmp(key, "AR") == 0) { if (te_allow_arabic) set_keyboard_language(true); return; }
     if (strcmp(key, "ABC") == 0) {
       lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_UPPER);
       lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, english_upper_map, english_upper_ctrl);
@@ -1422,7 +1422,7 @@ void open_password(const char *ssid) {
   strlcpy(pw_ssid, ssid, sizeof pw_ssid);
   char buf[64];
   snprintf(buf, sizeof buf, "Join \"%s\"", ssid);
-  open_text_entry(buf, "", "Password", true, "Join", scr_wifi, [](const char *t) {
+  open_text_entry(buf, "", "", true, "Join", scr_wifi, [](const char *t) {
     net::join(pw_ssid, t);
     refresh_wifi_status();
     load(scr_wifi, Anim::PopRight);
@@ -2577,7 +2577,7 @@ void build_account() {
     if (net::state() != net::Wifi::Connected) return show_toast("Connect to Wi-Fi first (Settings > Wi-Fi)");
     open_text_entry("Email", cloud::email(), "you@example.com", false, "Next", scr_account, [](const char *t) {
       strlcpy(ac_email, t, sizeof ac_email);
-      open_text_entry("Password", "", "xBloom password", true, "Sign in", scr_account, [](const char *pw) {
+      open_text_entry("Password", "", "", true, "Sign in", scr_account, [](const char *pw) {
         cloud::sign_in(ac_email, pw);
         refresh_account();
         load(scr_account, Anim::PopRight);
