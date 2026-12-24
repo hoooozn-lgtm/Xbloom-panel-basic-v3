@@ -123,6 +123,37 @@ def validate_keyboard_labels():
     if not re.search(r"^\s*#define\s+LV_USE_ARABIC_PERSIAN_CHARS\s+1\s*$", lv_conf, re.MULTILINE):
         raise SystemExit("LVGL Arabic/Persian contextual shaping is not enabled")
 
+    if not re.search(r"^\s*#define\s+LV_USE_BIDI\s+1\s*$", lv_conf, re.MULTILINE):
+        raise SystemExit("LVGL bidirectional text support is not enabled")
+
+    # Validate the actual widget/font wiring too: glyph coverage alone cannot
+    # catch a regression that assigns the Latin font to Arabic key labels.
+    keyboard_config = re.search(
+        r"void set_keyboard_language\(bool arabic\)\s*\{(.*?)\n\}",
+        ui_source,
+        re.DOTALL,
+    )
+    if not keyboard_config:
+        raise SystemExit("Keyboard language configuration was not found")
+    keyboard_body = keyboard_config.group(1)
+    if "lv_obj_set_style_text_font(te_keyboard, &font_cairo_arabic_20, LV_PART_ITEMS)" not in keyboard_body:
+        raise SystemExit("Arabic keyboard keys must use the Cairo Arabic font")
+    if "lv_obj_set_style_base_dir(te_keyboard, LV_BASE_DIR_LTR, LV_PART_MAIN)" not in keyboard_body:
+        raise SystemExit("Arabic keyboard must preserve its existing LTR key layout")
+    if "lv_obj_set_style_text_align(te_keyboard, LV_TEXT_ALIGN_CENTER, LV_PART_ITEMS)" not in keyboard_body:
+        raise SystemExit("Arabic keyboard key labels must remain centered")
+
+    input_config = re.search(
+        r"void update_text_entry_direction\(bool arabic\)\s*\{(.*?)\n\}",
+        ui_source,
+        re.DOTALL,
+    )
+    if not input_config:
+        raise SystemExit("Text-entry direction configuration was not found")
+    input_body = input_config.group(1)
+    if "LV_BASE_DIR_RTL" not in input_body or "&font_cairo_arabic_20" not in input_body:
+        raise SystemExit("Arabic text-entry field must use RTL direction and Cairo Arabic")
+
     # LVGL 9.1's button-matrix calls _lv_text_ap_proc() for every key label
     # under LV_USE_ARABIC_PERSIAN_CHARS. Keep the matrix LTR to preserve the
     # existing physical key order; the input field alone uses RTL for Arabic.
