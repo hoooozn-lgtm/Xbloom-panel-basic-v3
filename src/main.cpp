@@ -19,25 +19,27 @@
 #include "touch.h"
 
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
-static SemaphoreHandle_t vsync_sem = nullptr;
+static SemaphoreHandle_t frame_done_sem = nullptr;
 
-static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
-  if (!vsync_sem) return false;
+static bool IRAM_ATTR on_frame_buf_complete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
+  if (!frame_done_sem) return false;
   BaseType_t woken = pdFALSE;
-  xSemaphoreGiveFromISR(vsync_sem, &woken);
+  xSemaphoreGiveFromISR(frame_done_sem, &woken);
   return woken == pdTRUE;
 }
 
 static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
-  // DIRECT mode uses the two full-screen RGB framebuffers supplied by
-  // esp_lcd_rgb_panel_get_frame_buffer(). LVGL renders all invalidated areas
-  // into the back buffer and swaps only on the final flush. Select that full
-  // framebuffer once, after all areas are ready; passing a partial area here
-  // would switch buffers before the frame is complete.
-  if (lv_display_flush_is_last(disp) && vsync_sem && rgb_panel) {
-    (void)xSemaphoreTake(vsync_sem, 0);  // discard a VSYNC from the previous frame
-    if (esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px) == ESP_OK)
-      (void)xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(100));
+  // Do not release LVGL's back buffer at VSYNC: VSYNC marks scanout start,
+  // while RGB DMA may still be reading that buffer. Wait for frame completion.
+  if (lv_display_flush_is_last(disp) && frame_done_sem && rgb_panel) {
+    while (xSemaphoreTake(frame_done_sem, 0) == pdTRUE) {}
+    const esp_err_t err = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
+    if (err == ESP_OK) {
+      if (xSemaphoreTake(frame_done_sem, pdMS_TO_TICKS(100)) != pdTRUE)
+        Serial.println("[display] frame completion timeout");
+    } else {
+      Serial.printf("[display] draw bitmap failed: %s\\n", esp_err_to_name(err));
+    }
   }
   lv_display_flush_ready(disp);
 }
@@ -146,9 +148,9 @@ static void bring_up_power_and_touch() {
 }
 
 static void bring_up_display() {
-  vsync_sem = xSemaphoreCreateBinary();
-  if (!vsync_sem) {
-    Serial.println("[display] VSYNC semaphore allocation failed");
+  frame_done_sem = xSemaphoreCreateBinary();
+  if (!frame_done_sem) {
+    Serial.println("[display] frame completion semaphore allocation failed");
     abort();
   }
   esp_lcd_rgb_panel_config_t cfg = {};
@@ -185,7 +187,7 @@ static void bring_up_display() {
 
   ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&cfg, &rgb_panel));
   esp_lcd_rgb_panel_event_callbacks_t cbs = {};
-  cbs.on_vsync = on_vsync;
+  cbs.on_frame_buf_complete = on_frame_buf_complete;
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &cbs, nullptr));
   ESP_ERROR_CHECK(esp_lcd_panel_reset(rgb_panel));
   ESP_ERROR_CHECK(esp_lcd_panel_init(rgb_panel));
