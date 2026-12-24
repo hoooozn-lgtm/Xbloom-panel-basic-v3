@@ -175,8 +175,8 @@ static void bring_up_display() {
   }
   esp_lcd_rgb_panel_config_t cfg = {};
   cfg.clk_src = LCD_CLK_SRC_DEFAULT;
-  // Elecrow Basic 5.0 V3.0 timing: 15 MHz RGB clock.
-  cfg.timings.pclk_hz = 15000000;
+  // Match Elecrow's official V3.0 PlatformIO example: 12 MHz RGB clock.
+  cfg.timings.pclk_hz = 12000000;
   cfg.timings.h_res = LCD_H_RES;
   cfg.timings.v_res = LCD_V_RES;
   cfg.timings.hsync_pulse_width = 4;
