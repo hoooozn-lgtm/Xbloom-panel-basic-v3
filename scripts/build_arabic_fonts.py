@@ -139,6 +139,23 @@ def validate_keyboard_labels():
     if "LV_TEXT_ALIGN_CENTER, LV_PART_ITEMS" not in direction_block.group(1):
         raise SystemExit("Keyboard key labels are not explicitly centered")
 
+    # Button-matrix control entries must match visible keys exactly. Newline
+    # separators and the final empty map terminator do not have control entries.
+    ctrl_match = re.search(
+        r"static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map\[\]\s*=\s*\{(.*?)\};",
+        ui_source,
+        re.DOTALL,
+    )
+    if not ctrl_match:
+        raise SystemExit("Arabic keyboard control map was not found in src/ui.cpp")
+    ctrl_entries = [entry.strip() for entry in ctrl_match.group(1).split(",") if entry.strip()]
+    key_count = sum(1 for label in labels if label not in ("\\n", ""))
+    if len(ctrl_entries) != key_count:
+        raise SystemExit(
+            f"Arabic keyboard map/control count mismatch: {key_count} keys, "
+            f"{len(ctrl_entries)} control entries"
+        )
+
     print(f"Arabic keyboard labels validated: {len(keyboard_chars)} source characters")
     print("LVGL button-matrix Arabic presentation-form processing: enabled")
     print("Existing key order and centered key labels: validated")
