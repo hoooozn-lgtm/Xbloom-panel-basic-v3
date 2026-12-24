@@ -1264,7 +1264,7 @@ static const char *english_special_map[] = {
   "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\n",
   "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
   "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
-  "CANCEL", "أب", "LEFT", " ", "RIGHT", "JOIN", ""
+  "CANCEL", "AR", "LEFT", " ", "RIGHT", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t english_special_ctrl[] = {
   1,1,1,1,1,1,1,1,1,1,2,

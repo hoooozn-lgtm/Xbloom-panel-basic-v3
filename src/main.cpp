@@ -21,7 +21,14 @@
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
 static SemaphoreHandle_t frame_done_sem = nullptr;
 
+// Read-only diagnostics: count RGB frame completions and LVGL flush behavior.
+static volatile uint32_t rgb_frame_complete_count = 0;
+static volatile uint32_t display_flush_count = 0;
+static volatile uint32_t display_flush_timeout_count = 0;
+static volatile uint32_t display_flush_max_ms = 0;
+
 static bool IRAM_ATTR on_frame_buf_complete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
+  ++rgb_frame_complete_count;
   if (!frame_done_sem) return false;
   BaseType_t woken = pdFALSE;
   xSemaphoreGiveFromISR(frame_done_sem, &woken);
@@ -29,6 +36,7 @@ static bool IRAM_ATTR on_frame_buf_complete(esp_lcd_panel_handle_t, const esp_lc
 }
 
 static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
+  const uint32_t flush_started_ms = millis();
   // The RGB driver switches the active framebuffer in draw_bitmap(), but its
   // bounce-buffer index changes only at frame boundaries. A completion event
   // can race between draining the semaphore and switching buffers; that event
@@ -41,6 +49,7 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
     if (err == ESP_OK) {
       for (int frame = 0; frame < 3; ++frame) {
         if (xSemaphoreTake(frame_done_sem, pdMS_TO_TICKS(100)) != pdTRUE) {
+          ++display_flush_timeout_count;
           Serial.printf("[display] frame completion timeout (%d/3)\n", frame + 1);
           break;
         }
@@ -49,6 +58,9 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
       Serial.printf("[display] draw bitmap failed: %s\n", esp_err_to_name(err));
     }
   }
+  ++display_flush_count;
+  const uint32_t flush_elapsed_ms = millis() - flush_started_ms;
+  if (flush_elapsed_ms > display_flush_max_ms) display_flush_max_ms = flush_elapsed_ms;
   lv_display_flush_ready(disp);
 }
 
@@ -245,6 +257,23 @@ void setup() {
 }
 
 void loop() {
+  static uint32_t last_display_diag_ms = 0;
+  if (millis() - last_display_diag_ms >= 1000) {
+    last_display_diag_ms = millis();
+    const uint32_t completed = rgb_frame_complete_count;
+    const uint32_t flushes = display_flush_count;
+    const uint32_t timeouts = display_flush_timeout_count;
+    const uint32_t max_flush_ms = display_flush_max_ms;
+    rgb_frame_complete_count = 0;
+    display_flush_count = 0;
+    display_flush_timeout_count = 0;
+    display_flush_max_ms = 0;
+    Serial.printf("[display-diag] rgb_frames=%u lvgl_flushes=%u timeouts=%u max_flush_ms=%u internal_free=%u internal_largest=%u psram_free=%u\\n",
+                  completed, flushes, timeouts, max_flush_ms,
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  }
   ui::tick();
   update_screen_power();
   lv_timer_handler();
