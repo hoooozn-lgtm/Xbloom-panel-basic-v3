@@ -1274,9 +1274,9 @@ static const lv_buttonmatrix_ctrl_t english_special_ctrl[] = {
   2,6,2,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
 };
 static const char *arabic_special_map[] = {
-  "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\\n",
-  "أب", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\\n",
-  "\\\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\\"", "'", "\\n",
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\n",
+  "أب", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
+  "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
   "CANCEL", "EN", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t arabic_special_ctrl[] = {
