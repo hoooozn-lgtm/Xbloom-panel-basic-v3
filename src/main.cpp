@@ -34,7 +34,7 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
   // can race between draining the semaphore and switching buffers; that event
   // still belongs to the previous framebuffer. Wait for three frame boundaries:
   // at most one can be that in-flight old frame, so the new buffer is known to
-  // has completed a full bounce-buffer copy before LVGL reuses the old buffer.
+  // have completed a full bounce-buffer copy before LVGL reuses the old buffer.
   if (lv_display_flush_is_last(disp) && frame_done_sem && rgb_panel) {
     while (xSemaphoreTake(frame_done_sem, 0) == pdTRUE) {}
     const esp_err_t err = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
@@ -46,7 +46,7 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
         }
       }
     } else {
-      Serial.printf("[display] draw bitmap failed: %s\\n", esp_err_to_name(err));
+      Serial.printf("[display] draw bitmap failed: %s\n", esp_err_to_name(err));
     }
   }
   lv_display_flush_ready(disp);
