@@ -3,8 +3,9 @@
 #include <Wire.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_rgb.h>
+#include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
-#include <freertos/semphr.h>
+#include <freertos/task.h>
 #include <lvgl.h>
 
 #include <esp_heap_caps.h>
@@ -19,44 +20,45 @@
 #include "touch.h"
 
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
-static SemaphoreHandle_t frame_done_sem = nullptr;
+static volatile uint32_t rgb_vsync_count = 0;
 
 // Read-only diagnostics: count RGB frame completions and LVGL flush behavior.
-static volatile uint32_t rgb_frame_complete_count = 0;
+static volatile uint32_t rgb_vsync_diag_count = 0;
 static volatile uint32_t display_flush_count = 0;
 static volatile uint32_t display_flush_timeout_count = 0;
 static volatile uint32_t display_flush_max_ms = 0;
 
-static bool IRAM_ATTR on_frame_buf_complete(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
-  ++rgb_frame_complete_count;
-  if (!frame_done_sem) return false;
-  BaseType_t woken = pdFALSE;
-  xSemaphoreGiveFromISR(frame_done_sem, &woken);
-  return woken == pdTRUE;
+// Match Elecrow's Bus_RGB VSYNC handoff: submit the complete LVGL frame,
+// then wait until the RGB peripheral reports the next VSYNC before reusing it.
+static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t,
+                               const esp_lcd_rgb_panel_event_data_t *, void *) {
+  ++rgb_vsync_count;
+  ++rgb_vsync_diag_count;
+  return false;
+}
+
+static bool present_frame_buffer(uint8_t *buffer, uint32_t timeout_ms = 50) {
+  const uint32_t count = rgb_vsync_count;
+  const esp_err_t err = esp_lcd_panel_draw_bitmap(
+      rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, buffer);
+  if (err != ESP_OK) {
+    Serial.printf("[display] draw bitmap failed: %s\\n", esp_err_to_name(err));
+    return false;
+  }
+
+  const int64_t timeout_at = esp_timer_get_time() + (int64_t)timeout_ms * 1000;
+  while (rgb_vsync_count == count) {
+    if (esp_timer_get_time() >= timeout_at) return false;
+    taskYIELD();
+  }
+  return true;
 }
 
 static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
   const uint32_t flush_started_ms = millis();
-  // The RGB driver switches the active framebuffer in draw_bitmap(), but its
-  // bounce-buffer index changes only at frame boundaries. A completion event
-  // can race between draining the semaphore and switching buffers; that event
-  // still belongs to the previous framebuffer. Wait for three frame boundaries:
-  // at most one can be that in-flight old frame, so the new buffer is known to
-  // have completed a full bounce-buffer copy before LVGL reuses the old buffer.
-  if (lv_display_flush_is_last(disp) && frame_done_sem && rgb_panel) {
-    while (xSemaphoreTake(frame_done_sem, 0) == pdTRUE) {}
-    const esp_err_t err = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
-    if (err == ESP_OK) {
-      for (int frame = 0; frame < 3; ++frame) {
-        if (xSemaphoreTake(frame_done_sem, pdMS_TO_TICKS(100)) != pdTRUE) {
-          ++display_flush_timeout_count;
-          Serial.printf("[display] frame completion timeout (%d/3)\n", frame + 1);
-          break;
-        }
-      }
-    } else {
-      Serial.printf("[display] draw bitmap failed: %s\n", esp_err_to_name(err));
-    }
+  if (!present_frame_buffer(px)) {
+    ++display_flush_timeout_count;
+    Serial.println("[display] VSYNC frame switch timeout");
   }
   ++display_flush_count;
   const uint32_t flush_elapsed_ms = millis() - flush_started_ms;
@@ -168,13 +170,8 @@ static void bring_up_power_and_touch() {
 }
 
 static void bring_up_display() {
-  frame_done_sem = xSemaphoreCreateCounting(4, 0);
-  if (!frame_done_sem) {
-    Serial.println("[display] frame completion semaphore allocation failed");
-    abort();
-  }
   esp_lcd_rgb_panel_config_t cfg = {};
-  cfg.clk_src = LCD_CLK_SRC_DEFAULT;
+  cfg.clk_src = LCD_CLK_SRC_PLL160M;
   // Match Elecrow's official V3.0 PlatformIO example: 12 MHz RGB clock.
   cfg.timings.pclk_hz = 12000000;
   cfg.timings.h_res = LCD_H_RES;
@@ -203,11 +200,10 @@ static void bring_up_display() {
   const int pins[16] = {8, 3, 46, 9, 1, 5, 6, 7, 15, 16, 4, 45, 48, 47, 21, 14};
   for (int i = 0; i < 16; ++i) cfg.data_gpio_nums[i] = pins[i];
   cfg.flags.fb_in_psram = 1;
-  cfg.flags.bb_invalidate_cache = 1;
 
   ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&cfg, &rgb_panel));
   esp_lcd_rgb_panel_event_callbacks_t cbs = {};
-  cbs.on_frame_buf_complete = on_frame_buf_complete;
+  cbs.on_vsync = on_vsync;
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &cbs, nullptr));
   ESP_ERROR_CHECK(esp_lcd_panel_reset(rgb_panel));
   ESP_ERROR_CHECK(esp_lcd_panel_init(rgb_panel));
@@ -224,7 +220,7 @@ static void bring_up_display() {
   lv_display_t *d = lv_display_create(LCD_H_RES, LCD_V_RES);
   lv_display_set_color_format(d, LV_COLOR_FORMAT_RGB565);
   lv_display_set_flush_cb(d, disp_flush);
-  lv_display_set_buffers(d, fb1, fb2, fb_size, LV_DISPLAY_RENDER_MODE_DIRECT);
+  lv_display_set_buffers(d, fb1, fb2, fb_size, LV_DISPLAY_RENDER_MODE_FULL);
 
   lv_indev_t *in = lv_indev_create();
   lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
@@ -260,7 +256,7 @@ void loop() {
   static uint32_t last_display_diag_ms = 0;
   if (millis() - last_display_diag_ms >= 1000) {
     last_display_diag_ms = millis();
-    const uint32_t completed = rgb_frame_complete_count;
+    const uint32_t completed = rgb_vsync_diag_count;
     const uint32_t flushes = display_flush_count;
     const uint32_t timeouts = display_flush_timeout_count;
     const uint32_t max_flush_ms = display_flush_max_ms;
