@@ -20,38 +20,63 @@
 
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
 static SemaphoreHandle_t vsync_sem = nullptr;
-// Diagnostic counters: observe RGB/VSYNC health without changing display timing.
+// Diagnostics distinguish scan VSYNC from the point at which the RGB driver
+// releases a framebuffer for reuse. LVGL waits for the latter, not VSYNC alone.
 static volatile uint32_t rgb_vsync_count = 0;
+static volatile uint32_t rgb_frame_complete_count = 0;
 static uint32_t rgb_flush_count = 0;
 static uint32_t rgb_draw_error_count = 0;
-static uint32_t rgb_vsync_timeout_count = 0;
+static bool rgb_frame_submit_failed = false;
 
 static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
-  if (!vsync_sem) return false;
   ++rgb_vsync_count;
+  return false;
+}
+
+static bool IRAM_ATTR on_frame_buf_complete(esp_lcd_panel_handle_t,
+                                            const esp_lcd_rgb_panel_event_data_t *, void *) {
+  ++rgb_frame_complete_count;
+  if (!vsync_sem) return false;
   BaseType_t woken = pdFALSE;
   xSemaphoreGiveFromISR(vsync_sem, &woken);
   return woken == pdTRUE;
 }
 
 static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
-  // DIRECT mode uses the two full-screen RGB framebuffers supplied by
-  // esp_lcd_rgb_panel_get_frame_buffer(). LVGL renders all invalidated areas
-  // into the back buffer and swaps only on the final flush. Select that full
-  // framebuffer once, after all areas are ready; passing a partial area here
-  // would switch buffers before the frame is complete.
-  if (lv_display_flush_is_last(disp) && vsync_sem && rgb_panel) {
-    (void)xSemaphoreTake(vsync_sem, 0);  // discard a VSYNC from the previous frame
+  // With DIRECT mode and two driver framebuffers, render all dirty areas into
+  // the back buffer, then submit the complete framebuffer only on the last
+  // flush. Do not signal flush-ready here: the driver must first release the
+  // previous framebuffer through on_frame_buf_complete.
+  if (!lv_display_flush_is_last(disp)) {
+    lv_display_flush_ready(disp);
+    return;
+  }
+
+  rgb_frame_submit_failed = true;
+  if (vsync_sem && rgb_panel) {
+    (void)xSemaphoreTake(vsync_sem, 0);  // discard any stale completion
     ++rgb_flush_count;
     const esp_err_t draw_err = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
     if (draw_err == ESP_OK) {
-      if (xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(100)) != pdTRUE)
-        ++rgb_vsync_timeout_count;
+      rgb_frame_submit_failed = false;
     } else {
       ++rgb_draw_error_count;
     }
+  } else {
+    ++rgb_draw_error_count;
   }
-  lv_display_flush_ready(disp);
+}
+
+static void disp_flush_wait(lv_display_t *disp) {
+  if (lv_display_flush_is_last(disp)) {
+    // on_frame_buf_complete means DMA no longer references the old framebuffer.
+    // Wait without a timeout: releasing LVGL early risks rendering into a buffer
+    // that the RGB peripheral is still scanning out.
+    if (!rgb_frame_submit_failed && vsync_sem) {
+      (void)xSemaphoreTake(vsync_sem, portMAX_DELAY);
+    }
+    lv_display_flush_ready(disp);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -198,6 +223,7 @@ static void bring_up_display() {
   ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&cfg, &rgb_panel));
   esp_lcd_rgb_panel_event_callbacks_t cbs = {};
   cbs.on_vsync = on_vsync;
+  cbs.on_frame_buf_complete = on_frame_buf_complete;
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &cbs, nullptr));
   ESP_ERROR_CHECK(esp_lcd_panel_reset(rgb_panel));
   ESP_ERROR_CHECK(esp_lcd_panel_init(rgb_panel));
@@ -214,6 +240,7 @@ static void bring_up_display() {
   lv_display_t *d = lv_display_create(LCD_H_RES, LCD_V_RES);
   lv_display_set_color_format(d, LV_COLOR_FORMAT_RGB565);
   lv_display_set_flush_cb(d, disp_flush);
+  lv_display_set_flush_wait_cb(d, disp_flush_wait);
   lv_display_set_buffers(d, fb1, fb2, fb_size, LV_DISPLAY_RENDER_MODE_DIRECT);
 
   lv_indev_t *in = lv_indev_create();
@@ -253,9 +280,9 @@ void loop() {
     last_rgb_diag_ms = now;
     Serial.printf("[rgb-diag] vsync=%lu flush=%lu draw_err=%lu vsync_timeout=%lu\\n",
                   (unsigned long)rgb_vsync_count,
+                  (unsigned long)rgb_frame_complete_count,
                   (unsigned long)rgb_flush_count,
-                  (unsigned long)rgb_draw_error_count,
-                  (unsigned long)rgb_vsync_timeout_count);
+                  (unsigned long)rgb_draw_error_count);
   }
   ui::tick();
   update_screen_power();
