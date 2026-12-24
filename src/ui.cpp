@@ -1273,6 +1273,19 @@ static const lv_buttonmatrix_ctrl_t english_special_ctrl[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
   2,6,2,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
 };
+static const char *arabic_special_map[] = {
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\\n",
+  "أب", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\\n",
+  "\\\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\\"", "'", "\\n",
+  "CANCEL", "EN", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
+};
+static const lv_buttonmatrix_ctrl_t arabic_special_ctrl[] = {
+  1,1,1,1,1,1,1,1,1,1,2,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, 1,1,1,1,1,1,1,1,1,1,1,
+  1,1,1,1,1,1,1,1,1,1,1,1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+  2,6,2,3,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+};
 static const char *arabic_keyboard_map[] = {
   "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "DEL", "\n",
   "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", "DEL", "\n",
@@ -1377,9 +1390,24 @@ void build_text_entry() {
       lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, english_upper_map, english_upper_ctrl);
       return;
     }
+    // Both "abc" labels (uppercase return and symbols return) go back to
+    // the English lowercase layout.
+    if (strcmp(key, "abc") == 0) {
+      lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+      lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_LOWER, english_lower_map, english_lower_ctrl);
+      return;
+    }
+    // Return from the Arabic symbols layout without changing its language.
+    if (strcmp(key, "أب") == 0) {
+      set_keyboard_language(true);
+      return;
+    }
     if (strcmp(key, "1#") == 0) {
       lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_SPECIAL);
-      lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, english_special_map, english_special_ctrl);
+      if (te_input_arabic)
+        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, arabic_special_map, arabic_special_ctrl);
+      else
+        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, english_special_map, english_special_ctrl);
       return;
     }
     if (strcmp(key, "DEL") == 0) { te_backspace(); return; }
