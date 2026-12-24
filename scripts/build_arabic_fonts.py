@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import unicodedata
 
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
@@ -97,6 +98,24 @@ def validate_keyboard_labels():
             + ", ".join(f"U+{cp:04X}" for cp in missing)
             + "; unexpected: "
             + ", ".join(f"U+{cp:04X}" for cp in unexpected)
+        )
+
+    # Each Arabic key is rendered as a one-character label. Verify that
+    # Unicode defines an isolated presentation form for every key, so LVGL's
+    # button-matrix shaping cannot silently fall back to an unsupported glyph.
+    isolated_sources = set()
+    for cp in range(0xFE80, 0xFEFD):
+        decomposition = unicodedata.decomposition(chr(cp)).split()
+        if decomposition and decomposition[0] == "<isolated>" and len(decomposition) == 2:
+            try:
+                isolated_sources.add(int(decomposition[1], 16))
+            except ValueError:
+                pass
+    missing_isolated = sorted(keyboard_chars - isolated_sources)
+    if missing_isolated:
+        raise SystemExit(
+            "Arabic keyboard keys have no isolated presentation form: "
+            + ", ".join(f"U+{cp:04X}" for cp in missing_isolated)
         )
 
     lv_conf = (ROOT / "include/lv_conf.h").read_text(encoding="utf-8")
