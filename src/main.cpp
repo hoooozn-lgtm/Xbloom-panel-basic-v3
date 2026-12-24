@@ -32,16 +32,16 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
   // The RGB driver switches the active framebuffer in draw_bitmap(), but its
   // bounce-buffer index changes only at frame boundaries. A completion event
   // can race between draining the semaphore and switching buffers; that event
-  // still belongs to the previous framebuffer. Wait for two frame boundaries:
+  // still belongs to the previous framebuffer. Wait for three frame boundaries:
   // at most one can be that in-flight old frame, so the new buffer is known to
-  // have completed a full bounce-buffer copy before LVGL reuses the old buffer.
+  // has completed a full bounce-buffer copy before LVGL reuses the old buffer.
   if (lv_display_flush_is_last(disp) && frame_done_sem && rgb_panel) {
     while (xSemaphoreTake(frame_done_sem, 0) == pdTRUE) {}
     const esp_err_t err = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
     if (err == ESP_OK) {
-      for (int frame = 0; frame < 2; ++frame) {
+      for (int frame = 0; frame < 3; ++frame) {
         if (xSemaphoreTake(frame_done_sem, pdMS_TO_TICKS(100)) != pdTRUE) {
-          Serial.printf("[display] frame completion timeout (%d/2)\\n", frame + 1);
+          Serial.printf("[display] frame completion timeout (%d/3)\n", frame + 1);
           break;
         }
       }
