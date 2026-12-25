@@ -161,8 +161,9 @@ static Screen screen = Screen::On;
 static bool swallow_touch = false;  // the touch that wakes the screen does nothing else
 
 static void backlight(uint8_t level) {
-  // Basic 5.0 V3.0 drives the backlight directly from active-high GPIO2.
-  ledcWrite(2, level);
+  // Backlight is kept at full brightness to avoid the PWM-related flicker
+  // observed on the physical CrowPanel. GPIO2 is used as simple ON/OFF only.
+  digitalWrite(2, level > 0 ? HIGH : LOW);
 }
 
 static void set_screen(Screen s) {
@@ -242,8 +243,10 @@ static void bring_up_power_and_touch() {
   delay(50);
   touch_init();
 
-  // Active-high backlight PWM on GPIO2; retain the UI's dim/clock/off states.
-  if (!ledcAttach(2, 5000, 8)) Serial.println("[board] GPIO2 LEDC attach failed");
+  // Constant full-brightness backlight on active-high GPIO2.
+  // Dim/clock states remain logically available but stay at full brightness;
+  // the existing Off state still switches the backlight completely off.
+  pinMode(2, OUTPUT);
   backlight(BL_ON);
 }
 
