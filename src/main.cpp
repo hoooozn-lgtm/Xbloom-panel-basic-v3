@@ -22,6 +22,9 @@
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
 static TaskHandle_t lvgl_task_handle = nullptr;
 static volatile uint32_t display_frame_complete_count = 0;
+static volatile uint32_t display_frame_last_us = 0;
+static volatile uint32_t display_frame_max_interval_us = 0;
+static volatile uint32_t display_frame_late_count = 0;
 static volatile uint32_t display_flush_count = 0;
 static volatile uint32_t display_flush_max_submit_ms = 0;
 static volatile uint32_t display_flush_wait_count = 0;
@@ -34,6 +37,15 @@ static bool IRAM_ATTR on_frame_buf_complete(
     esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *user_ctx) {
   (void)user_ctx;
   ++display_frame_complete_count;
+  // Nominal Basic V3 scan period at 15 MHz is about 28.7 ms.
+  const uint32_t now_us = (uint32_t)esp_timer_get_time();
+  const uint32_t previous_us = display_frame_last_us;
+  display_frame_last_us = now_us;
+  if (previous_us != 0) {
+    const uint32_t interval_us = now_us - previous_us;
+    if (interval_us > display_frame_max_interval_us) display_frame_max_interval_us = interval_us;
+    if (interval_us > 43092) ++display_frame_late_count;  // > 1.5 x nominal period
+  }
   BaseType_t higher_priority_task_woken = pdFALSE;
   if (lvgl_task_handle) vTaskNotifyGiveFromISR(lvgl_task_handle, &higher_priority_task_woken);
   return higher_priority_task_woken == pdTRUE;
@@ -273,6 +285,8 @@ void loop() {
   if (millis() - last_display_diag_ms >= 1000) {
     last_display_diag_ms = millis();
     const uint32_t completed = display_frame_complete_count;
+    const uint32_t max_frame_interval_us = display_frame_max_interval_us;
+    const uint32_t late_frames = display_frame_late_count;
     const uint32_t flushes = display_flush_count;
     const uint32_t errors = display_flush_error_count;
     const uint32_t max_submit_ms = display_flush_max_submit_ms;
@@ -280,14 +294,16 @@ void loop() {
     const uint32_t max_wait_ms = display_flush_max_wait_ms;
     const uint32_t max_handler_ms = display_lvgl_max_handler_ms;
     display_frame_complete_count = 0;
+    display_frame_max_interval_us = 0;
+    display_frame_late_count = 0;
     display_flush_count = 0;
     display_flush_error_count = 0;
     display_flush_max_submit_ms = 0;
     display_flush_wait_count = 0;
     display_flush_max_wait_ms = 0;
     display_lvgl_max_handler_ms = 0;
-    Serial.printf("[display-diag] frames_done=%u frames_submitted=%u errors=%u max_submit_ms=%u waits=%u max_wait_ms=%u max_lvgl_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
-                  completed, flushes, errors, max_submit_ms, wait_count, max_wait_ms, max_handler_ms,
+    Serial.printf("[display-diag] frames_done=%u max_frame_gap_us=%u late_gaps=%u frames_submitted=%u errors=%u max_submit_ms=%u waits=%u max_wait_ms=%u max_lvgl_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
+                  completed, max_frame_interval_us, late_frames, flushes, errors, max_submit_ms, wait_count, max_wait_ms, max_handler_ms,
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
