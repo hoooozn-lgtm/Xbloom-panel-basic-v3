@@ -9,6 +9,10 @@
 #define LV_USE_OS LV_OS_NONE
 #define LV_USE_LOG 0
 
+// Pace LVGL rendering at 30 FPS; RGB scanout remains governed by the panel's
+// factory 15 MHz pixel clock and native sync timings.
+#define LV_DEF_REFR_PERIOD 33
+
 #define LV_FONT_MONTSERRAT_14 1
 #define LV_FONT_MONTSERRAT_16 1
 #define LV_FONT_MONTSERRAT_20 1
