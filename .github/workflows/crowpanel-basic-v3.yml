@@ -5,7 +5,6 @@ on:
     branches:
       - fix/crowpanel-touch-navigation
       - dev/crowpanel-basic-v3-stabilization
-      - build/rgb-vsync-on-332
       - feature/bilingual-ar-en
       - work/build267-authorized-fixes
       - fix/build308-user-notes
@@ -13,12 +12,12 @@ on:
       - experiment/wifi-rgb-isolation
       - experiment/lovyangfx-16mhz-wifi-restored
       - fix/rgb-framebuffer-vsync-phase1
-      - build/rgb-vsync-on-332
   pull_request:
     branches:
       - fix/build308-user-notes
       - main
       - dev/crowpanel-basic-v3-stabilization
+      - build/rgb-vsync-on-332
   workflow_dispatch:
 
 permissions:
