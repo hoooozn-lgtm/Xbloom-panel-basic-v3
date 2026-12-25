@@ -5,6 +5,8 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <lvgl.h>
+#include <esp_lcd_panel_ops.h>
+#include <esp_lcd_panel_rgb.h>
 
 #include <esp_heap_caps.h>
 #include <mbedtls/platform.h>
@@ -16,30 +18,48 @@
 #include "pins_config.h"
 #include "ui.h"
 #include "touch.h"
-#include "LovyanGFX_Driver.h"
 
-static LGFX gfx;
-static uint32_t display_flush_count = 0;
-static uint32_t display_flush_max_ms = 0;
-static uint32_t display_flush_error_count = 0;
+static esp_lcd_panel_handle_t rgb_panel = nullptr;
+static TaskHandle_t lvgl_task_handle = nullptr;
+static volatile uint32_t display_frame_complete_count = 0;
+static volatile uint32_t display_flush_count = 0;
+static volatile uint32_t display_flush_max_submit_ms = 0;
+static volatile uint32_t display_flush_error_count = 0;
 
-// LVGL renders into small partial buffers. LovyanGFX copies each completed
-// area into its continuously scanned RGB framebuffer before LVGL reuses it.
+// ISR only notifies the Arduino loop task. LVGL APIs stay out of interrupt context.
+static bool IRAM_ATTR on_frame_buf_complete(
+    esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *user_ctx) {
+  (void)user_ctx;
+  ++display_frame_complete_count;
+  BaseType_t higher_priority_task_woken = pdFALSE;
+  if (lvgl_task_handle) vTaskNotifyGiveFromISR(lvgl_task_handle, &higher_priority_task_woken);
+  return higher_priority_task_woken == pdTRUE;
+}
+
+// LVGL DIRECT mode waits here until the RGB driver has finished using the old FB.
+static void disp_flush_wait(lv_display_t *disp) {
+  if (lv_display_flush_is_last(disp)) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  lv_display_flush_ready(disp);
+}
+
 static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
   const uint32_t started_ms = millis();
-  const int32_t width = area->x2 - area->x1 + 1;
-  const int32_t height = area->y2 - area->y1 + 1;
-  if (width <= 0 || height <= 0) {
-    ++display_flush_error_count;
+  if (!lv_display_flush_is_last(disp)) {
     lv_display_flush_ready(disp);
     return;
   }
-  gfx.pushImage(area->x1, area->y1, width, height,
-                reinterpret_cast<lgfx::rgb565_t *>(px));
+  // Clear stale completion before queuing this full-frame buffer for display.
+  ulTaskNotifyTake(pdTRUE, 0);
+  const esp_err_t err = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
+  if (err != ESP_OK) {
+    ++display_flush_error_count;
+    Serial.printf("[display] framebuffer submit failed: %s\\n", esp_err_to_name(err));
+    lv_display_flush_ready(disp);
+    return;
+  }
   ++display_flush_count;
-  const uint32_t elapsed_ms = millis() - started_ms;
-  if (elapsed_ms > display_flush_max_ms) display_flush_max_ms = elapsed_ms;
-  lv_display_flush_ready(disp);
+  const uint32_t elapsed = millis() - started_ms;
+  if (elapsed > display_flush_max_submit_ms) display_flush_max_submit_ms = elapsed;
 }
 
 // ---------------------------------------------------------------------------
@@ -146,34 +166,66 @@ static void bring_up_power_and_touch() {
 }
 
 static void bring_up_display() {
-  // LovyanGFX is the sole display engine. RGB remains the physical panel bus.
-  if (!gfx.init()) {
-    Serial.println("[display] LovyanGFX init failed");
-    abort();
-  }
-  gfx.setRotation(0);
-  gfx.setColorDepth(16);
-  Serial.printf("[display] LovyanGFX ready, %ux%u, RGB565, PCLK=16MHz\n",
-                (unsigned)LCD_H_RES, (unsigned)LCD_V_RES);
+  // Native ESP-IDF RGB pipeline with two full-screen PSRAM framebuffers.
+  // Keep Build #329's 15 MHz PCLK and the existing Basic V3 sync timings.
+  esp_lcd_rgb_panel_config_t cfg = {};
+  cfg.clk_src = LCD_CLK_SRC_PLL160M;
+  cfg.timings.pclk_hz = 15000000;
+  cfg.timings.h_res = LCD_H_RES;
+  cfg.timings.v_res = LCD_V_RES;
+  cfg.timings.hsync_pulse_width = 4;
+  cfg.timings.hsync_back_porch = 43;
+  cfg.timings.hsync_front_porch = 8;
+  cfg.timings.vsync_pulse_width = 4;
+  cfg.timings.vsync_back_porch = 12;
+  cfg.timings.vsync_front_porch = 8;
+  cfg.timings.flags.pclk_active_neg = 1;
+  cfg.timings.flags.pclk_idle_high = 0;
+  cfg.timings.flags.de_idle_high = 0;
+  cfg.data_width = 16;
+  cfg.bits_per_pixel = 16;
+  cfg.num_fbs = 2;
+  cfg.bounce_buffer_size_px = LCD_H_RES * 10;
+  cfg.dma_burst_size = 64;
+  cfg.hsync_gpio_num = GPIO_NUM_39;
+  cfg.vsync_gpio_num = GPIO_NUM_41;
+  cfg.de_gpio_num = GPIO_NUM_40;
+  cfg.pclk_gpio_num = GPIO_NUM_0;
+  cfg.disp_gpio_num = -1;
+  const int pins[16] = {8, 3, 46, 9, 1, 5, 6, 7, 15, 16, 4, 45, 48, 47, 21, 14};
+  for (int i = 0; i < 16; ++i) cfg.data_gpio_nums[i] = pins[i];
+  cfg.flags.fb_in_psram = 1;
+
+  ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&cfg, &rgb_panel));
+  ESP_ERROR_CHECK(esp_lcd_panel_reset(rgb_panel));
+  ESP_ERROR_CHECK(esp_lcd_panel_init(rgb_panel));
 
   lv_init();
   lv_tick_set_cb(tick_ms);
 
-  constexpr uint32_t DRAW_BUFFER_LINES = 20;
-  const size_t draw_buffer_size = LCD_H_RES * DRAW_BUFFER_LINES * sizeof(lv_color_t);
-  void *draw_buffer_1 = heap_caps_malloc(draw_buffer_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  void *draw_buffer_2 = heap_caps_malloc(draw_buffer_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if (!draw_buffer_1 || !draw_buffer_2) {
-    Serial.printf("[display] LVGL draw buffer allocation failed (%u bytes each)\n",
-                  (unsigned)draw_buffer_size);
+  void *fb1 = nullptr;
+  void *fb2 = nullptr;
+  ESP_ERROR_CHECK(esp_lcd_rgb_panel_get_frame_buffer(rgb_panel, 2, &fb1, &fb2));
+  if (!fb1 || !fb2) {
+    Serial.println("[display] RGB framebuffer allocation returned null");
     abort();
   }
+  const size_t framebuffer_size = LCD_H_RES * LCD_V_RES * sizeof(uint16_t);
+  memset(fb1, 0, framebuffer_size);
+  memset(fb2, 0, framebuffer_size);
 
   lv_display_t *d = lv_display_create(LCD_H_RES, LCD_V_RES);
+  lv_display_set_user_data(d, rgb_panel);
   lv_display_set_color_format(d, LV_COLOR_FORMAT_RGB565);
   lv_display_set_flush_cb(d, disp_flush);
-  lv_display_set_buffers(d, draw_buffer_1, draw_buffer_2,
-                         draw_buffer_size, LV_DISPLAY_RENDER_MODE_PARTIAL);
+  lv_display_set_flush_wait_cb(d, disp_flush_wait);
+  lv_display_set_buffers(d, fb1, fb2, framebuffer_size, LV_DISPLAY_RENDER_MODE_DIRECT);
+
+  esp_lcd_rgb_panel_event_callbacks_t callbacks = {};
+  callbacks.on_frame_buf_complete = on_frame_buf_complete;
+  ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &callbacks, d));
+  Serial.printf("[display] esp_lcd RGB ready, %ux%u, RGB565, PCLK=15MHz, dual framebuffer\\n",
+                (unsigned)LCD_H_RES, (unsigned)LCD_V_RES);
 
   lv_indev_t *in = lv_indev_create();
   lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
@@ -209,20 +261,23 @@ void loop() {
   static uint32_t last_display_diag_ms = 0;
   if (millis() - last_display_diag_ms >= 1000) {
     last_display_diag_ms = millis();
+    const uint32_t completed = display_frame_complete_count;
     const uint32_t flushes = display_flush_count;
     const uint32_t errors = display_flush_error_count;
-    const uint32_t max_ms = display_flush_max_ms;
+    const uint32_t max_ms = display_flush_max_submit_ms;
+    display_frame_complete_count = 0;
     display_flush_count = 0;
     display_flush_error_count = 0;
-    display_flush_max_ms = 0;
-    Serial.printf("[display-diag] lvgl_flushes=%u flush_errors=%u max_flush_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
-                  flushes, errors, max_ms,
+    display_flush_max_submit_ms = 0;
+    Serial.printf("[display-diag] frames_done=%u frames_submitted=%u errors=%u max_submit_ms=%u internal_free=%u internal_largest=%u psram_free=%u\\n",
+                  completed, flushes, errors, max_ms,
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
   }
   ui::tick();
   update_screen_power();
+  lvgl_task_handle = xTaskGetCurrentTaskHandle();
   lv_timer_handler();
   delay(2);
 }
