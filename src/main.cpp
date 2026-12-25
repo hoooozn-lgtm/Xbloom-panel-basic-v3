@@ -275,13 +275,19 @@ void loop() {
     const uint32_t completed = display_frame_complete_count;
     const uint32_t flushes = display_flush_count;
     const uint32_t errors = display_flush_error_count;
-    const uint32_t max_ms = display_flush_max_submit_ms;
+    const uint32_t max_submit_ms = display_flush_max_submit_ms;
+    const uint32_t wait_count = display_flush_wait_count;
+    const uint32_t max_wait_ms = display_flush_max_wait_ms;
+    const uint32_t max_handler_ms = display_lvgl_max_handler_ms;
     display_frame_complete_count = 0;
     display_flush_count = 0;
     display_flush_error_count = 0;
     display_flush_max_submit_ms = 0;
-    Serial.printf("[display-diag] frames_done=%u frames_submitted=%u errors=%u max_submit_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
-                  completed, flushes, errors, max_ms,
+    display_flush_wait_count = 0;
+    display_flush_max_wait_ms = 0;
+    display_lvgl_max_handler_ms = 0;
+    Serial.printf("[display-diag] frames_done=%u frames_submitted=%u errors=%u max_submit_ms=%u waits=%u max_wait_ms=%u max_lvgl_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
+                  completed, flushes, errors, max_submit_ms, wait_count, max_wait_ms, max_handler_ms,
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
