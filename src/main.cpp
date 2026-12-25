@@ -43,6 +43,7 @@ static void disp_flush_wait(lv_display_t *disp) {
 }
 
 static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
+  (void)area;
   const uint32_t started_ms = millis();
   if (!lv_display_flush_is_last(disp)) {
     lv_display_flush_ready(disp);
@@ -54,7 +55,8 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
   if (err != ESP_OK) {
     ++display_flush_error_count;
     Serial.printf("[display] framebuffer submit failed: %s\\n", esp_err_to_name(err));
-    lv_display_flush_ready(disp);
+    // Wake the flush-wait callback so LVGL can release this failed frame once.
+    if (lvgl_task_handle) xTaskNotifyGive(lvgl_task_handle);
     return;
   }
   ++display_flush_count;
