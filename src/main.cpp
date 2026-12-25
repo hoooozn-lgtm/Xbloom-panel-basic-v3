@@ -153,7 +153,7 @@ static void bring_up_display() {
   }
   gfx.setRotation(0);
   gfx.setColorDepth(16);
-  Serial.printf("[display] LovyanGFX ready, %ux%u, RGB565, PCLK=16MHz\\n",
+  Serial.printf("[display] LovyanGFX ready, %ux%u, RGB565, PCLK=16MHz\n",
                 (unsigned)LCD_H_RES, (unsigned)LCD_V_RES);
 
   lv_init();
@@ -164,7 +164,7 @@ static void bring_up_display() {
   void *draw_buffer_1 = heap_caps_malloc(draw_buffer_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   void *draw_buffer_2 = heap_caps_malloc(draw_buffer_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!draw_buffer_1 || !draw_buffer_2) {
-    Serial.printf("[display] LVGL draw buffer allocation failed (%u bytes each)\\n",
+    Serial.printf("[display] LVGL draw buffer allocation failed (%u bytes each)\n",
                   (unsigned)draw_buffer_size);
     abort();
   }
@@ -215,7 +215,7 @@ void loop() {
     display_flush_count = 0;
     display_flush_error_count = 0;
     display_flush_max_ms = 0;
-    Serial.printf("[display-diag] lvgl_flushes=%u flush_errors=%u max_flush_ms=%u internal_free=%u internal_largest=%u psram_free=%u\\n",
+    Serial.printf("[display-diag] lvgl_flushes=%u flush_errors=%u max_flush_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
                   flushes, errors, max_ms,
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
