@@ -1538,6 +1538,13 @@ void refresh_net() {
   set_text_color(sb_wifi, hex(s == net::Wifi::Connected ? TEXT : MUTED), 0);
   struct tm t;
   if (net::local_time(&t)) {
+    static bool first_valid_time_logged = false;
+    if (!first_valid_time_logged) {
+      first_valid_time_logged = true;
+      const bool clock_overlay_visible = clock_layer && !lv_obj_has_flag(clock_layer, LV_OBJ_FLAG_HIDDEN);
+      Serial.printf("[clock-diag] first_valid_time elapsed_ms=%lu clock_overlay_visible=%u\\n",
+                    (unsigned long)millis(), clock_overlay_visible ? 1U : 0U);
+    }
     char hm[12];
     format_clock(t, hm, sizeof hm);
     set_text(sb_clock, hm);
