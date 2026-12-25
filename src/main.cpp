@@ -243,9 +243,15 @@ static void bring_up_power_and_touch() {
   delay(50);
   touch_init();
 
-  // Active-high backlight PWM on GPIO2; retain the UI's dim/clock/off states.
-  if (!ledcAttach(2, 5000, 8)) Serial.println("[board] GPIO2 LEDC attach failed");
-  backlight(BL_ON);
+  // Build #345 diagnostic: hold the active-high backlight at a constant HIGH.
+  // Production builds retain the existing GPIO2 LEDC PWM behavior.
+  if (display_lvgl_test_mode) {
+    pinMode(2, OUTPUT);
+    digitalWrite(2, HIGH);
+  } else {
+    if (!ledcAttach(2, 5000, 8)) Serial.println("[board] GPIO2 LEDC attach failed");
+    backlight(BL_ON);
+  }
 }
 
 static void bring_up_display() {
