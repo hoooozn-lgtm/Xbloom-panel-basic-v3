@@ -22,15 +22,49 @@
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
 static TaskHandle_t lvgl_task_handle = nullptr;
 static volatile uint32_t display_frame_complete_count = 0;
+static volatile uint32_t display_vsync_count = 0;
+static volatile uint32_t display_vsync_last_us = 0;
+static volatile uint32_t display_vsync_max_interval_us = 0;
+static volatile uint32_t display_vsync_late_count = 0;
+static volatile uint32_t display_frame_last_us = 0;
+static volatile uint32_t display_frame_max_interval_us = 0;
+static volatile uint32_t display_frame_late_count = 0;
 static volatile uint32_t display_flush_count = 0;
 static volatile uint32_t display_flush_max_submit_ms = 0;
+static volatile uint32_t display_flush_wait_count = 0;
+static volatile uint32_t display_flush_max_wait_ms = 0;
 static volatile uint32_t display_flush_error_count = 0;
+static uint32_t display_lvgl_max_handler_ms = 0;
+
+// VSYNC timing is measured separately from framebuffer-reuse completion.
+static bool IRAM_ATTR on_display_vsync(
+    esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
+  ++display_vsync_count;
+  const uint32_t now_us = (uint32_t)esp_timer_get_time();
+  const uint32_t previous_us = display_vsync_last_us;
+  display_vsync_last_us = now_us;
+  if (previous_us != 0) {
+    const uint32_t interval_us = now_us - previous_us;
+    if (interval_us > display_vsync_max_interval_us) display_vsync_max_interval_us = interval_us;
+    if (interval_us > 43092) ++display_vsync_late_count;  // > 1.5 x nominal 28.7 ms period
+  }
+  return false;
+}
 
 // ISR only notifies the Arduino loop task. LVGL APIs stay out of interrupt context.
 static bool IRAM_ATTR on_frame_buf_complete(
     esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *user_ctx) {
   (void)user_ctx;
   ++display_frame_complete_count;
+  // Nominal Basic V3 scan period at 15 MHz is about 28.7 ms.
+  const uint32_t now_us = (uint32_t)esp_timer_get_time();
+  const uint32_t previous_us = display_frame_last_us;
+  display_frame_last_us = now_us;
+  if (previous_us != 0) {
+    const uint32_t interval_us = now_us - previous_us;
+    if (interval_us > display_frame_max_interval_us) display_frame_max_interval_us = interval_us;
+    if (interval_us > 43092) ++display_frame_late_count;  // > 1.5 x nominal period
+  }
   BaseType_t higher_priority_task_woken = pdFALSE;
   if (lvgl_task_handle) vTaskNotifyGiveFromISR(lvgl_task_handle, &higher_priority_task_woken);
   return higher_priority_task_woken == pdTRUE;
@@ -38,7 +72,13 @@ static bool IRAM_ATTR on_frame_buf_complete(
 
 // LVGL DIRECT mode waits here until the RGB driver has finished using the old FB.
 static void disp_flush_wait(lv_display_t *disp) {
-  if (lv_display_flush_is_last(disp)) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  if (lv_display_flush_is_last(disp)) {
+    const uint32_t started_ms = millis();
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    const uint32_t elapsed = millis() - started_ms;
+    ++display_flush_wait_count;
+    if (elapsed > display_flush_max_wait_ms) display_flush_max_wait_ms = elapsed;
+  }
   lv_display_flush_ready(disp);
 }
 
@@ -224,6 +264,7 @@ static void bring_up_display() {
   lv_display_set_buffers(d, fb1, fb2, framebuffer_size, LV_DISPLAY_RENDER_MODE_DIRECT);
 
   esp_lcd_rgb_panel_event_callbacks_t callbacks = {};
+  callbacks.on_vsync = on_display_vsync;
   callbacks.on_frame_buf_complete = on_frame_buf_complete;
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &callbacks, d));
   Serial.printf("[display] esp_lcd RGB ready, %ux%u, RGB565, PCLK=15MHz, dual framebuffer\n",
@@ -264,15 +305,31 @@ void loop() {
   if (millis() - last_display_diag_ms >= 1000) {
     last_display_diag_ms = millis();
     const uint32_t completed = display_frame_complete_count;
+    const uint32_t vsyncs = display_vsync_count;
+    const uint32_t max_vsync_interval_us = display_vsync_max_interval_us;
+    const uint32_t late_vsyncs = display_vsync_late_count;
+    const uint32_t max_frame_interval_us = display_frame_max_interval_us;
+    const uint32_t late_frames = display_frame_late_count;
     const uint32_t flushes = display_flush_count;
     const uint32_t errors = display_flush_error_count;
-    const uint32_t max_ms = display_flush_max_submit_ms;
+    const uint32_t max_submit_ms = display_flush_max_submit_ms;
+    const uint32_t wait_count = display_flush_wait_count;
+    const uint32_t max_wait_ms = display_flush_max_wait_ms;
+    const uint32_t max_handler_ms = display_lvgl_max_handler_ms;
     display_frame_complete_count = 0;
+    display_vsync_count = 0;
+    display_vsync_max_interval_us = 0;
+    display_vsync_late_count = 0;
+    display_frame_max_interval_us = 0;
+    display_frame_late_count = 0;
     display_flush_count = 0;
     display_flush_error_count = 0;
     display_flush_max_submit_ms = 0;
-    Serial.printf("[display-diag] frames_done=%u frames_submitted=%u errors=%u max_submit_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
-                  completed, flushes, errors, max_ms,
+    display_flush_wait_count = 0;
+    display_flush_max_wait_ms = 0;
+    display_lvgl_max_handler_ms = 0;
+    Serial.printf("[display-diag] vsync=%u max_vsync_gap_us=%u late_vsync=%u fb_reusable=%u max_fb_gap_us=%u late_fb_gaps=%u frames_submitted=%u errors=%u max_submit_ms=%u waits=%u max_wait_ms=%u max_lvgl_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
+                  vsyncs, max_vsync_interval_us, late_vsyncs, completed, max_frame_interval_us, late_frames, flushes, errors, max_submit_ms, wait_count, max_wait_ms, max_handler_ms,
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
@@ -280,6 +337,9 @@ void loop() {
   ui::tick();
   update_screen_power();
   lvgl_task_handle = xTaskGetCurrentTaskHandle();
+  const uint32_t lvgl_started_ms = millis();
   lv_timer_handler();
+  const uint32_t lvgl_elapsed_ms = millis() - lvgl_started_ms;
+  if (lvgl_elapsed_ms > display_lvgl_max_handler_ms) display_lvgl_max_handler_ms = lvgl_elapsed_ms;
   delay(2);
 }
