@@ -204,6 +204,9 @@ void on_wifi_event(WiFiEvent_t ev, WiFiEventInfo_t info) {
 
 void do_join() {
   WiFi.mode(WIFI_STA);
+  // Diagnostic only: reduce RF transmit power to test correlation with RGB tearing.
+  const bool tx_power_set = WiFi.setTxPower(WIFI_POWER_2dBm);
+  Serial.printf("[wifi-diag] tx power 2 dBm %s\\n", tx_power_set ? "applied" : "failed");
   WiFi.setHostname(HOST);
   WiFi.setAutoReconnect(true);
   WiFi.disconnect(false, false);
@@ -249,6 +252,7 @@ void update_state() {
       strlcpy(g_ip, WiFi.localIP().toString().c_str(), sizeof g_ip);
       g_state = net::Wifi::Connected;
       Serial.printf("[wifi] connected, %s\n", g_ip);
+      Serial.printf("[wifi-diag] RSSI %d dBm\\n", WiFi.RSSI());
     }
 #if defined(WIFI_RGB_DIAG_SKIP_POST_CONNECT_SERVICES)
     static bool reported = false;
