@@ -118,12 +118,10 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
     lv_display_flush_ready(disp);
     return;
   }
-  // Arm a monotonic completion target before submitting this frame.
+  // Discard obsolete wake-ups before submitting. Arm the target only after
+  // draw_bitmap returns: an event racing with submission may then cause one
+  // extra frame of waiting, but can never release the source buffer too early.
   ulTaskNotifyTake(pdTRUE, 0);
-  portENTER_CRITICAL(&display_completion_mux);
-  display_flush_completion_target = display_completion_seq + 1;
-  display_flush_submit_failed = false;
-  portEXIT_CRITICAL(&display_completion_mux);
   const esp_err_t err = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
   if (err != ESP_OK) {
     portENTER_CRITICAL(&display_completion_mux);
@@ -135,6 +133,10 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
     if (lvgl_task_handle) xTaskNotifyGive(lvgl_task_handle);
     return;
   }
+  portENTER_CRITICAL(&display_completion_mux);
+  display_flush_completion_target = display_completion_seq + 1;
+  display_flush_submit_failed = false;
+  portEXIT_CRITICAL(&display_completion_mux);
   const uint32_t elapsed = millis() - started_ms;
   portENTER_CRITICAL(&display_completion_mux);
   ++display_flush_count;
