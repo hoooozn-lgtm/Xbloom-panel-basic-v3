@@ -51,16 +51,17 @@ public:
       cfg.pin_vsync = GPIO_NUM_41;
       cfg.pin_hsync = GPIO_NUM_39;
       cfg.pin_pclk = GPIO_NUM_0;
-      // Restore the 15 MHz Basic V3 factory reference; 16 MHz was experimental.
-      cfg.freq_write = 15000000;
+      // Experimental CrowPanel DIS07050H profile from OWLOS Flight Radar.
+      // Keep this isolated on the experiment branch for a physical A/B test.
+      cfg.freq_write = 10000000;
       cfg.hsync_polarity = 0;
       cfg.hsync_front_porch = 8;
-      cfg.hsync_pulse_width = 4;
-      cfg.hsync_back_porch = 43;
+      cfg.hsync_pulse_width = 1;
+      cfg.hsync_back_porch = 32;
       cfg.vsync_polarity = 0;
       cfg.vsync_front_porch = 8;
-      cfg.vsync_pulse_width = 4;
-      cfg.vsync_back_porch = 12;
+      cfg.vsync_pulse_width = 1;
+      cfg.vsync_back_porch = 8;
       cfg.pclk_active_neg = 1;
       cfg.de_idle_high = 0;
       cfg.pclk_idle_high = 0;
