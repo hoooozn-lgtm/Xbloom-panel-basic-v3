@@ -20,8 +20,7 @@
 #include "touch.h"
 
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
-static bool display_color_test_mode = true;
-static uint16_t *display_test_frame = nullptr;
+static bool display_lvgl_test_mode = true;
 static TaskHandle_t lvgl_task_handle = nullptr;
 // Shared display state is protected by this mux; volatile alone is not synchronization.
 static portMUX_TYPE display_completion_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -284,30 +283,8 @@ static void bring_up_display() {
   ESP_ERROR_CHECK(esp_lcd_panel_reset(rgb_panel));
   ESP_ERROR_CHECK(esp_lcd_panel_init(rgb_panel));
 
-  // Isolated display-path test: five static RGB565 color bands, no LVGL/UI.
-  const size_t test_size = LCD_H_RES * LCD_V_RES * sizeof(uint16_t);
-  display_test_frame = (uint16_t *)heap_caps_malloc(
-      test_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if (!display_test_frame) {
-    Serial.println("[display-test] PSRAM frame allocation failed");
-    abort();
-  }
-  const uint16_t colors[5] = {0x0000, 0xFFFF, 0xF800, 0x07E0, 0x001F};
-  for (int y = 0; y < LCD_V_RES; ++y) {
-    const uint16_t color = colors[(y * 5) / LCD_V_RES];
-    for (int x = 0; x < LCD_H_RES; ++x) {
-      display_test_frame[y * LCD_H_RES + x] = color;
-    }
-  }
-  const esp_err_t draw_err = esp_lcd_panel_draw_bitmap(
-      rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, display_test_frame);
-  if (draw_err != ESP_OK) {
-    Serial.printf("[display-test] draw failed: %s\\n", esp_err_to_name(draw_err));
-    abort();
-  }
-  Serial.println("[display-test] static color bands active; LVGL/UI/network/BLE bypassed");
-  return;
-
+  // Isolated LVGL test: initialize the normal RGB/LVGL pipeline, but no UI,
+  // network, cloud, BLE, or input-device registration.
   lv_init();
   lv_tick_set_cb(tick_ms);
 
@@ -336,6 +313,15 @@ static void bring_up_display() {
   Serial.printf("[display] esp_lcd RGB ready, %ux%u, RGB565, PCLK=15MHz, dual framebuffer\n",
                 (unsigned)LCD_H_RES, (unsigned)LCD_V_RES);
 
+  if (display_lvgl_test_mode) {
+    lv_obj_t *screen = lv_screen_active();
+    lv_obj_set_style_bg_color(screen, lv_color_hex(0x202020), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_invalidate(screen);
+    Serial.println("[display-test] LVGL blank background active; UI/network/BLE bypassed");
+    return;
+  }
+
   lv_indev_t *in = lv_indev_create();
   lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(in, touch_read);
@@ -355,7 +341,7 @@ void setup() {
   Serial.printf("\nxBloom Panel %s starting\n", FW_VERSION);
   bring_up_power_and_touch();
   bring_up_display();
-  if (display_color_test_mode) return;
+  if (display_lvgl_test_mode) return;
   net::begin();  // before the UI: it loads the saved settings the Settings tab shows
   cloud::begin();
   ui::begin();
@@ -368,8 +354,10 @@ void setup() {
 }
 
 void loop() {
-  if (display_color_test_mode) {
-    delay(1000);
+  if (display_lvgl_test_mode) {
+    lvgl_task_handle = xTaskGetCurrentTaskHandle();
+    lv_timer_handler();
+    delay(2);
     return;
   }
   static uint32_t last_display_diag_ms = 0;
