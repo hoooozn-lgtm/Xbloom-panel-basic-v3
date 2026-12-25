@@ -5,6 +5,7 @@ on:
     branches:
       - fix/crowpanel-touch-navigation
       - dev/crowpanel-basic-v3-stabilization
+      - build/rgb-vsync-on-332
       - feature/bilingual-ar-en
       - work/build267-authorized-fixes
       - fix/build308-user-notes
