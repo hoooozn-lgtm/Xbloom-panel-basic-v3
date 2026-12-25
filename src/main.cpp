@@ -24,7 +24,10 @@ static TaskHandle_t lvgl_task_handle = nullptr;
 static volatile uint32_t display_frame_complete_count = 0;
 static volatile uint32_t display_flush_count = 0;
 static volatile uint32_t display_flush_max_submit_ms = 0;
+static volatile uint32_t display_flush_wait_count = 0;
+static volatile uint32_t display_flush_max_wait_ms = 0;
 static volatile uint32_t display_flush_error_count = 0;
+static uint32_t display_lvgl_max_handler_ms = 0;
 
 // ISR only notifies the Arduino loop task. LVGL APIs stay out of interrupt context.
 static bool IRAM_ATTR on_frame_buf_complete(
@@ -38,7 +41,13 @@ static bool IRAM_ATTR on_frame_buf_complete(
 
 // LVGL DIRECT mode waits here until the RGB driver has finished using the old FB.
 static void disp_flush_wait(lv_display_t *disp) {
-  if (lv_display_flush_is_last(disp)) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  if (lv_display_flush_is_last(disp)) {
+    const uint32_t started_ms = millis();
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    const uint32_t elapsed = millis() - started_ms;
+    ++display_flush_wait_count;
+    if (elapsed > display_flush_max_wait_ms) display_flush_max_wait_ms = elapsed;
+  }
   lv_display_flush_ready(disp);
 }
 
@@ -280,6 +289,9 @@ void loop() {
   ui::tick();
   update_screen_power();
   lvgl_task_handle = xTaskGetCurrentTaskHandle();
+  const uint32_t lvgl_started_ms = millis();
   lv_timer_handler();
+  const uint32_t lvgl_elapsed_ms = millis() - lvgl_started_ms;
+  if (lvgl_elapsed_ms > display_lvgl_max_handler_ms) display_lvgl_max_handler_ms = lvgl_elapsed_ms;
   delay(2);
 }
