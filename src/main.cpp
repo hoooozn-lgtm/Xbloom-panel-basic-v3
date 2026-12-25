@@ -8,6 +8,7 @@
 #include <lvgl.h>
 
 #include <esp_heap_caps.h>
+#include <esp_timer.h>
 #include <mbedtls/platform.h>
 #include <driver/ledc.h>
 
@@ -21,7 +22,20 @@
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
 static SemaphoreHandle_t vsync_sem = nullptr;
 
+#ifndef DISPLAY_DIAG_MODE
+#define DISPLAY_DIAG_MODE 1
+#endif
+static volatile uint32_t diag_vsync_count = 0;
+static uint32_t diag_last_vsync_count = 0;
+static uint32_t diag_last_log_ms = 0;
+static uint64_t diag_flush_us = 0;
+static uint32_t diag_flush_count = 0;
+static uint32_t diag_flush_max_us = 0;
+static uint64_t diag_loop_work_us = 0;
+static uint32_t diag_loop_samples = 0;
+
 static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
+  ++diag_vsync_count;
   if (!vsync_sem) return false;
   BaseType_t woken = pdFALSE;
   xSemaphoreGiveFromISR(vsync_sem, &woken);
@@ -29,6 +43,7 @@ static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_e
 }
 
 static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
+  const uint64_t flush_start_us = esp_timer_get_time();
   // DIRECT mode uses the two full-screen RGB framebuffers supplied by
   // esp_lcd_rgb_panel_get_frame_buffer(). LVGL renders all invalidated areas
   // into the back buffer and swaps only on the final flush. Select that full
@@ -40,6 +55,10 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
       (void)xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(100));
   }
   lv_display_flush_ready(disp);
+  const uint32_t elapsed = (uint32_t)(esp_timer_get_time() - flush_start_us);
+  diag_flush_us += elapsed;
+  ++diag_flush_count;
+  if (elapsed > diag_flush_max_us) diag_flush_max_us = elapsed;
 }
 
 // ---------------------------------------------------------------------------
@@ -225,18 +244,48 @@ void setup() {
   bring_up_display();
   net::begin();  // before the UI: it loads the saved settings the Settings tab shows
   cloud::begin();
+#if DISPLAY_DIAG_MODE != 1
   ui::begin();
+#else
+  lv_obj_t *blank = lv_obj_create(nullptr);
+  lv_obj_remove_style_all(blank);
+  lv_obj_set_size(blank, LCD_H_RES, LCD_V_RES);
+  lv_obj_set_style_bg_color(blank, lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(blank, LV_OPA_COVER, 0);
+  lv_screen_load(blank);
+#endif
   ble_link::begin();
   Serial.printf("[mem] internal free %u, largest block %u, PSRAM free %u\n",
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  Serial.printf("[diag] mode=%d (1=blank, 2=static-ui, 3=live-ui)\\n", DISPLAY_DIAG_MODE);
   Serial.println("ready");
 }
 
+static void diag_log() {
+  const uint32_t now = millis();
+  if (now - diag_last_log_ms < 5000) return;
+  const uint32_t elapsed_ms = now - diag_last_log_ms;
+  const uint32_t vsync_now = diag_vsync_count;
+  const uint32_t vsync_delta = vsync_now - diag_last_vsync_count;
+  const uint32_t cpu_work_permille = diag_loop_samples ? (uint32_t)((diag_loop_work_us * 1000ULL) / ((uint64_t)elapsed_ms * 1000ULL)) : 0;
+  const uint32_t flush_avg_us = diag_flush_count ? (uint32_t)(diag_flush_us / diag_flush_count) : 0;
+  Serial.printf("[diag] mode=%d vsync=%lu/5s loop_work=%lu/1000 flush_n=%lu flush_avg_us=%lu flush_max_us=%lu int_free=%u int_largest=%u psram_free=%u\\n", DISPLAY_DIAG_MODE, (unsigned long)vsync_delta, (unsigned long)cpu_work_permille, (unsigned long)diag_flush_count, (unsigned long)flush_avg_us, (unsigned long)diag_flush_max_us, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  diag_last_log_ms = now;
+  diag_last_vsync_count = vsync_now;
+  diag_flush_us = 0; diag_flush_count = 0; diag_flush_max_us = 0; diag_loop_work_us = 0; diag_loop_samples = 0;
+}
+
 void loop() {
+  const uint64_t work_start_us = esp_timer_get_time();
+#if DISPLAY_DIAG_MODE == 3
   ui::tick();
   update_screen_power();
+#endif
   lv_timer_handler();
+  diag_loop_work_us += esp_timer_get_time() - work_start_us;
+  ++diag_loop_samples;
+  diag_log();
   delay(2);
 }
