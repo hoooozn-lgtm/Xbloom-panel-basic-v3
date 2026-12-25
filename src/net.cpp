@@ -250,7 +250,15 @@ void update_state() {
       g_state = net::Wifi::Connected;
       Serial.printf("[wifi] connected, %s\n", g_ip);
     }
+#if defined(WIFI_RGB_DIAG_SKIP_POST_CONNECT_SERVICES)
+    static bool reported = false;
+    if (!reported) {
+      Serial.println("[wifi-diag] connected; post-connect services intentionally skipped");
+      reported = true;
+    }
+#else
     start_services();
+#endif
     return;
   }
   if (g_state == net::Wifi::Connected) {  // dropped; auto-reconnect keeps trying
