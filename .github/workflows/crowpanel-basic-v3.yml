@@ -9,6 +9,7 @@ on:
       - work/build267-authorized-fixes
       - fix/build308-user-notes
       - experiment/elecrow-lovyangfx-framebuffer
+      - experiment/wifi-rgb-isolation
   pull_request:
     branches:
       - fix/build308-user-notes
