@@ -204,9 +204,6 @@ void on_wifi_event(WiFiEvent_t ev, WiFiEventInfo_t info) {
 
 void do_join() {
   WiFi.mode(WIFI_STA);
-  // Diagnostic only: reduce RF transmit power to test correlation with RGB tearing.
-  const bool tx_power_set = WiFi.setTxPower(WIFI_POWER_2dBm);
-  Serial.printf("[wifi-diag] tx power 2 dBm %s\n", tx_power_set ? "applied" : "failed");
   WiFi.setHostname(HOST);
   WiFi.setAutoReconnect(true);
   WiFi.disconnect(false, false);
