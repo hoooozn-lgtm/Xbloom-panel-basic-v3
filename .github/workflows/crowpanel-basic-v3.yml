@@ -16,6 +16,7 @@ on:
       - experiment/psram-bounce-config-review
       - test/display-solid-colors-build342
       - test/display-lvgl-blank-build343
+      - test/display-lvgl-backlight-high-build345
   pull_request:
     branches:
       - fix/build308-user-notes
