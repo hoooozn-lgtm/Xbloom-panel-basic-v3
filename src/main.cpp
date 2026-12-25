@@ -125,7 +125,7 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
     display_flush_submit_failed = true;
     display_flush_completion_target = 0;
     portEXIT_CRITICAL(&display_completion_mux);
-    Serial.printf("[display] framebuffer submit failed: %s\\n", esp_err_to_name(err));
+    Serial.printf("[display] framebuffer submit failed: %s\n", esp_err_to_name(err));
     if (lvgl_task_handle) xTaskNotifyGive(lvgl_task_handle);
     return;
   }
