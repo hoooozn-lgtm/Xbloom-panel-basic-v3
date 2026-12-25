@@ -22,6 +22,11 @@
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
 static TaskHandle_t lvgl_task_handle = nullptr;
 static volatile uint32_t display_frame_complete_count = 0;
+// Monotonic completion sequence distinguishes this frame from stale notifications.
+static portMUX_TYPE display_completion_mux = portMUX_INITIALIZER_UNLOCKED;
+static volatile uint32_t display_completion_seq = 0;
+static volatile uint32_t display_flush_completion_target = 0;
+static volatile bool display_flush_submit_failed = false;
 static volatile uint32_t display_vsync_count = 0;
 static volatile uint32_t display_vsync_last_us = 0;
 static volatile uint32_t display_vsync_max_interval_us = 0;
@@ -55,7 +60,10 @@ static bool IRAM_ATTR on_display_vsync(
 static bool IRAM_ATTR on_frame_buf_complete(
     esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *user_ctx) {
   (void)user_ctx;
+  portENTER_CRITICAL_ISR(&display_completion_mux);
+  ++display_completion_seq;
   ++display_frame_complete_count;
+  portEXIT_CRITICAL_ISR(&display_completion_mux);
   // Nominal Basic V3 scan period at 15 MHz is about 28.7 ms.
   const uint32_t now_us = (uint32_t)esp_timer_get_time();
   const uint32_t previous_us = display_frame_last_us;
@@ -74,10 +82,25 @@ static bool IRAM_ATTR on_frame_buf_complete(
 static void disp_flush_wait(lv_display_t *disp) {
   if (lv_display_flush_is_last(disp)) {
     const uint32_t started_ms = millis();
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    for (;;) {
+      uint32_t completed_seq;
+      uint32_t target_seq;
+      bool submit_failed;
+      portENTER_CRITICAL(&display_completion_mux);
+      completed_seq = display_completion_seq;
+      target_seq = display_flush_completion_target;
+      submit_failed = display_flush_submit_failed;
+      portEXIT_CRITICAL(&display_completion_mux);
+      if (submit_failed || (target_seq != 0 && (int32_t)(completed_seq - target_seq) >= 0)) break;
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    }
     const uint32_t elapsed = millis() - started_ms;
     ++display_flush_wait_count;
     if (elapsed > display_flush_max_wait_ms) display_flush_max_wait_ms = elapsed;
+    portENTER_CRITICAL(&display_completion_mux);
+    display_flush_completion_target = 0;
+    display_flush_submit_failed = false;
+    portEXIT_CRITICAL(&display_completion_mux);
   }
   lv_display_flush_ready(disp);
 }
@@ -89,13 +112,20 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
     lv_display_flush_ready(disp);
     return;
   }
-  // Clear stale completion before queuing this full-frame buffer for display.
+  // Arm a monotonic completion target before submitting this frame.
   ulTaskNotifyTake(pdTRUE, 0);
+  portENTER_CRITICAL(&display_completion_mux);
+  display_flush_completion_target = display_completion_seq + 1;
+  display_flush_submit_failed = false;
+  portEXIT_CRITICAL(&display_completion_mux);
   const esp_err_t err = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
   if (err != ESP_OK) {
     ++display_flush_error_count;
-    Serial.printf("[display] framebuffer submit failed: %s\n", esp_err_to_name(err));
-    // Wake the flush-wait callback so LVGL can release this failed frame once.
+    portENTER_CRITICAL(&display_completion_mux);
+    display_flush_submit_failed = true;
+    display_flush_completion_target = 0;
+    portEXIT_CRITICAL(&display_completion_mux);
+    Serial.printf("[display] framebuffer submit failed: %s\\n", esp_err_to_name(err));
     if (lvgl_task_handle) xTaskNotifyGive(lvgl_task_handle);
     return;
   }
