@@ -314,6 +314,7 @@ void task(void *) {
   for (;;) {
     const bool online = net::state() == net::Wifi::Connected;
     if (!online) g_sync_after_wifi = true;
+#if !defined(WIFI_RGB_DIAG_SKIP_POST_CONNECT_SERVICES)
     if (online && g_state == cloud::Acct::SignedIn &&
         (g_sync_after_wifi || millis() - g_last_sync_ms > AUTO_SYNC_MS)) {
       g_sync_after_wifi = false;
@@ -321,6 +322,9 @@ void task(void *) {
       do_sync();
       g_busy = false;
     }
+#else
+    // Diagnostic isolation: keep Wi-Fi associated but prevent automatic cloud traffic.
+#endif
     if (xQueueReceive(q_jobs, &j, pdMS_TO_TICKS(1000)) != pdTRUE) continue;
     if (!online && j.type != JobType::SignOut) {
       if (j.type == JobType::Push) {
