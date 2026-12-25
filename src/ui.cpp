@@ -1542,7 +1542,7 @@ void refresh_net() {
     if (!first_valid_time_logged) {
       first_valid_time_logged = true;
       const bool clock_overlay_visible = clock_layer && !lv_obj_has_flag(clock_layer, LV_OBJ_FLAG_HIDDEN);
-      Serial.printf("[clock-diag] first_valid_time elapsed_ms=%lu clock_overlay_visible=%u\\n",
+      Serial.printf("[clock-diag] first_valid_time elapsed_ms=%lu clock_overlay_visible=%u\n",
                     (unsigned long)millis(), clock_overlay_visible ? 1U : 0U);
     }
     char hm[12];
