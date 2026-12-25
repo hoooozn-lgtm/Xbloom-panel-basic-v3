@@ -54,7 +54,7 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
   const esp_err_t err = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
   if (err != ESP_OK) {
     ++display_flush_error_count;
-    Serial.printf("[display] framebuffer submit failed: %s\\n", esp_err_to_name(err));
+    Serial.printf("[display] framebuffer submit failed: %s\n", esp_err_to_name(err));
     // Wake the flush-wait callback so LVGL can release this failed frame once.
     if (lvgl_task_handle) xTaskNotifyGive(lvgl_task_handle);
     return;
@@ -226,7 +226,7 @@ static void bring_up_display() {
   esp_lcd_rgb_panel_event_callbacks_t callbacks = {};
   callbacks.on_frame_buf_complete = on_frame_buf_complete;
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &callbacks, d));
-  Serial.printf("[display] esp_lcd RGB ready, %ux%u, RGB565, PCLK=15MHz, dual framebuffer\\n",
+  Serial.printf("[display] esp_lcd RGB ready, %ux%u, RGB565, PCLK=15MHz, dual framebuffer\n",
                 (unsigned)LCD_H_RES, (unsigned)LCD_V_RES);
 
   lv_indev_t *in = lv_indev_create();
@@ -271,7 +271,7 @@ void loop() {
     display_flush_count = 0;
     display_flush_error_count = 0;
     display_flush_max_submit_ms = 0;
-    Serial.printf("[display-diag] frames_done=%u frames_submitted=%u errors=%u max_submit_ms=%u internal_free=%u internal_largest=%u psram_free=%u\\n",
+    Serial.printf("[display-diag] frames_done=%u frames_submitted=%u errors=%u max_submit_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
                   completed, flushes, errors, max_ms,
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
