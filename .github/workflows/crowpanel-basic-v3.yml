@@ -8,8 +8,10 @@ on:
       - feature/bilingual-ar-en
       - work/build267-authorized-fixes
       - fix/build308-user-notes
+      - experiment/elecrow-lovyangfx-framebuffer
   pull_request:
     branches:
+      - fix/build308-user-notes
       - main
       - dev/crowpanel-basic-v3-stabilization
   workflow_dispatch:
