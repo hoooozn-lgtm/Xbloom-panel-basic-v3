@@ -20,50 +20,38 @@
 #include "touch.h"
 
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
-static volatile uint32_t rgb_vsync_count = 0;
-
-// Read-only diagnostics: count RGB frame completions and LVGL flush behavior.
-static volatile uint32_t rgb_vsync_diag_count = 0;
+// Read-only diagnostics: distinguish submitted LVGL frames from completed
+// PSRAM-to-bounce-buffer copies. The completion callback runs in the RGB ISR.
+static volatile uint32_t rgb_frame_complete_count = 0;
 static volatile uint32_t display_flush_count = 0;
-static volatile uint32_t display_flush_timeout_count = 0;
-static volatile uint32_t display_flush_max_ms = 0;
+static volatile uint32_t display_flush_error_count = 0;
+static volatile uint32_t display_flush_max_submit_ms = 0;
 
-// Match Elecrow's Bus_RGB VSYNC handoff: submit the complete LVGL frame,
-// then wait until the RGB peripheral reports the next VSYNC before reusing it.
-static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t,
-                               const esp_lcd_rgb_panel_event_data_t *, void *) {
-  ++rgb_vsync_count;
-  ++rgb_vsync_diag_count;
+// ESP-IDF 5.5.4 calls this after the complete framebuffer has been copied
+// through the bounce buffers, which is the safe point to release the LVGL FB.
+static bool IRAM_ATTR on_frame_buf_complete(
+    esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *user_ctx) {
+  ++rgb_frame_complete_count;
+  lv_display_t *disp = static_cast<lv_display_t *>(user_ctx);
+  if (disp) lv_display_flush_ready(disp);
   return false;
 }
 
-static bool present_frame_buffer(uint8_t *buffer, uint32_t timeout_ms = 50) {
-  const uint32_t count = rgb_vsync_count;
+static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
+  const uint32_t submit_started_ms = millis();
   const esp_err_t err = esp_lcd_panel_draw_bitmap(
-      rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, buffer);
+      rgb_panel, area->x1, area->y1, area->x2 + 1, area->y2 + 1, px);
   if (err != ESP_OK) {
+    ++display_flush_error_count;
     Serial.printf("[display] draw bitmap failed: %s\\n", esp_err_to_name(err));
-    return false;
-  }
-
-  const int64_t timeout_at = esp_timer_get_time() + (int64_t)timeout_ms * 1000;
-  while (rgb_vsync_count == count) {
-    if (esp_timer_get_time() >= timeout_at) return false;
-    taskYIELD();
-  }
-  return true;
-}
-
-static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
-  const uint32_t flush_started_ms = millis();
-  if (!present_frame_buffer(px)) {
-    ++display_flush_timeout_count;
-    Serial.println("[display] VSYNC frame switch timeout");
+    // The driver rejected the submission, so no completion ISR will arrive.
+    lv_display_flush_ready(disp);
   }
   ++display_flush_count;
-  const uint32_t flush_elapsed_ms = millis() - flush_started_ms;
-  if (flush_elapsed_ms > display_flush_max_ms) display_flush_max_ms = flush_elapsed_ms;
-  lv_display_flush_ready(disp);
+  const uint32_t submit_elapsed_ms = millis() - submit_started_ms;
+  if (submit_elapsed_ms > display_flush_max_submit_ms) {
+    display_flush_max_submit_ms = submit_elapsed_ms;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -202,9 +190,6 @@ static void bring_up_display() {
   cfg.flags.fb_in_psram = 1;
 
   ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&cfg, &rgb_panel));
-  esp_lcd_rgb_panel_event_callbacks_t cbs = {};
-  cbs.on_vsync = on_vsync;
-  ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &cbs, nullptr));
   ESP_ERROR_CHECK(esp_lcd_panel_reset(rgb_panel));
   ESP_ERROR_CHECK(esp_lcd_panel_init(rgb_panel));
 
@@ -221,6 +206,12 @@ static void bring_up_display() {
   lv_display_set_color_format(d, LV_COLOR_FORMAT_RGB565);
   lv_display_set_flush_cb(d, disp_flush);
   lv_display_set_buffers(d, fb1, fb2, fb_size, LV_DISPLAY_RENDER_MODE_FULL);
+
+  // Register after creating the LVGL display so the ISR can release the
+  // pending flush only when ESP-IDF reports the framebuffer is reusable.
+  esp_lcd_rgb_panel_event_callbacks_t cbs = {};
+  cbs.on_frame_buf_complete = on_frame_buf_complete;
+  ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &cbs, d));
 
   lv_indev_t *in = lv_indev_create();
   lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
@@ -256,16 +247,16 @@ void loop() {
   static uint32_t last_display_diag_ms = 0;
   if (millis() - last_display_diag_ms >= 1000) {
     last_display_diag_ms = millis();
-    const uint32_t completed = rgb_vsync_diag_count;
+    const uint32_t completed = rgb_frame_complete_count;
     const uint32_t flushes = display_flush_count;
-    const uint32_t timeouts = display_flush_timeout_count;
-    const uint32_t max_flush_ms = display_flush_max_ms;
-    rgb_vsync_diag_count = 0;
+    const uint32_t errors = display_flush_error_count;
+    const uint32_t max_submit_ms = display_flush_max_submit_ms;
+    rgb_frame_complete_count = 0;
     display_flush_count = 0;
-    display_flush_timeout_count = 0;
-    display_flush_max_ms = 0;
-    Serial.printf("[display-diag] rgb_frames=%u lvgl_flushes=%u timeouts=%u max_flush_ms=%u internal_free=%u internal_largest=%u psram_free=%u\\n",
-                  completed, flushes, timeouts, max_flush_ms,
+    display_flush_error_count = 0;
+    display_flush_max_submit_ms = 0;
+    Serial.printf("[display-diag] frame_complete=%u lvgl_flushes=%u submit_errors=%u max_submit_ms=%u internal_free=%u internal_largest=%u psram_free=%u\\n",
+                  completed, flushes, errors, max_submit_ms,
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
