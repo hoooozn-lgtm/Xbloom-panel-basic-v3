@@ -10,6 +10,7 @@ on:
       - fix/build308-user-notes
       - experiment/elecrow-lovyangfx-framebuffer
       - experiment/wifi-rgb-isolation
+      - experiment/lovyangfx-16mhz-wifi-restored
   pull_request:
     branches:
       - fix/build308-user-notes
