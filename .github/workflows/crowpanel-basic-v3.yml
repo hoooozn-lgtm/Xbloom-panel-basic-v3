@@ -6,6 +6,7 @@ on:
       - fix/crowpanel-touch-navigation
       - dev/crowpanel-basic-v3-stabilization
       - feature/bilingual-ar-en
+      - diagnostic/display-pipeline-bench
   pull_request:
     branches:
       - main
@@ -45,6 +46,12 @@ jobs:
 
       - name: Build CrowPanel Basic 5.0 V3.0
         run: pio run -e crowpanel-basic-50-v3
+
+      - name: Build isolated display diagnostic modes
+        run: |
+          pio run -e diag-blank
+          pio run -e diag-static-ui
+          pio run -e diag-live-ui
 
       - name: Run Arabic UTF-8 and lam-alef cursor tests
         run: |
@@ -100,5 +107,8 @@ jobs:
             .pio/build/crowpanel-basic-50-v3/firmware.elf
             .pio/build/crowpanel-basic-50-v3/firmware.sha256
             .pio/build/crowpanel-basic-50-v3/build-info.txt
+            .pio/build/diag-blank/firmware.bin
+            .pio/build/diag-static-ui/firmware.bin
+            .pio/build/diag-live-ui/firmware.bin
           if-no-files-found: error
           retention-days: 14
