@@ -15,6 +15,7 @@ on:
       - build/rgb-vsync-on-332
       - experiment/psram-bounce-config-review
       - test/display-solid-colors-build342
+      - test/display-lvgl-blank-build343
   pull_request:
     branches:
       - fix/build308-user-notes
