@@ -111,3 +111,5 @@ jobs:
             .pio/build/crowpanel-basic-50-v3/build-info.txt
           if-no-files-found: error
           retention-days: 14
+
+# CI trigger for the Build 332 VSYNC validation branch.
