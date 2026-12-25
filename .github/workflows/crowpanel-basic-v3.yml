@@ -107,8 +107,17 @@ jobs:
             .pio/build/crowpanel-basic-50-v3/firmware.elf
             .pio/build/crowpanel-basic-50-v3/firmware.sha256
             .pio/build/crowpanel-basic-50-v3/build-info.txt
+            .pio/build/diag-blank/bootloader.bin
+            .pio/build/diag-blank/partitions.bin
             .pio/build/diag-blank/firmware.bin
+            .pio/build/diag-blank/firmware.factory.bin
+            .pio/build/diag-static-ui/bootloader.bin
+            .pio/build/diag-static-ui/partitions.bin
             .pio/build/diag-static-ui/firmware.bin
+            .pio/build/diag-static-ui/firmware.factory.bin
+            .pio/build/diag-live-ui/bootloader.bin
+            .pio/build/diag-live-ui/partitions.bin
             .pio/build/diag-live-ui/firmware.bin
+            .pio/build/diag-live-ui/firmware.factory.bin
           if-no-files-found: error
           retention-days: 14
