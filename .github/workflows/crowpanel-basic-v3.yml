@@ -22,6 +22,7 @@ on:
       - main
       - dev/crowpanel-basic-v3-stabilization
       - build/rgb-vsync-on-332
+      - rebuild/basic-v3-production
   workflow_dispatch:
 
 permissions:
