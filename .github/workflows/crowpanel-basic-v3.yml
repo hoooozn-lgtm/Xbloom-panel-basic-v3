@@ -13,6 +13,7 @@ on:
       - experiment/lovyangfx-16mhz-wifi-restored
       - fix/rgb-framebuffer-vsync-phase1
       - build/rgb-vsync-on-332
+      - rebuild/basic-v3-production
   pull_request:
     branches:
       - fix/build308-user-notes
