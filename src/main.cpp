@@ -9,10 +9,8 @@
 #include <esp_lcd_panel_rgb.h>
 
 #include <esp_heap_caps.h>
-#include <mbedtls/platform.h>
 
 #include "ble_link.h"
-#include "cloud.h"
 #include "panel_net.h"
 #include "pins_config.h"
 #include "ui.h"
@@ -200,8 +198,6 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
 // ---------------------------------------------------------------------------
 // Set in Settings > Screen > "Sleep after" (minutes, 0 = never). Dims at 1 min,
 // or halfway when sleep is 1 min.
-static uint32_t off_after_ms() { const int m = net::pref_sleep_min(); return m <= 0 ? UINT32_MAX : (uint32_t)m * 60000; }
-static uint32_t dim_after_ms() { return net::pref_sleep_min() == 1 ? 30000 : 60000; }
 static const uint8_t BL_ON = 255, BL_DIM = 128, BL_CLOCK = 72, BL_OFF = 0;  // GPIO2 PWM, active-high
 enum class Screen { On, Dim, Clock, Off };
 static Screen screen = Screen::On;
@@ -258,22 +254,6 @@ static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
     data->point.y = last_y;
   }
   data->continue_reading = false;
-}
-
-static void update_screen_power() {
-  if (ui::take_wake() || ui::busy()) {
-    if (screen != Screen::On) wake_screen();
-    else lv_display_trigger_activity(nullptr);
-    return;
-  }
-  const uint32_t idle = lv_display_get_inactive_time(nullptr);
-  if (idle < dim_after_ms()) return set_screen(Screen::On);
-  if (idle < off_after_ms()) return set_screen(Screen::Dim);
-  struct tm t;
-  const bool have_time = net::local_time(&t);
-  const bool night = have_time && (t.tm_hour >= 23 || t.tm_hour < 6);
-  const bool clock = net::pref_clock() && have_time && !(night && net::pref_night_off());
-  set_screen(clock ? Screen::Clock : Screen::Off);
 }
 
 // OTA rollback is intentionally omitted: the 4MB target uses a single factory app slot.
@@ -361,14 +341,6 @@ static void bring_up_display() {
   lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(in, touch_read);
 }
-
-// TLS (signing in to xBloom) needs ~40 KB of buffers. By default they come from
-// the small internal RAM, which the display, Bluetooth and Wi-Fi already fill,
-// so the connection failed ("can't reach xBloom"). Put them in the 8 MB PSRAM.
-static void *tls_calloc(size_t n, size_t size) {
-  return heap_caps_calloc_prefer(n, size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-}
-static void tls_free(void *p) { heap_caps_free(p); }
 
 static char wait_for_diagnostic_stage() {
   Serial.println("[diag] Send one phase letter in Serial Monitor: A, B, C, or D.");
