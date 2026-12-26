@@ -2186,6 +2186,12 @@ PanelRecipe *find_by_id(std::vector<PanelRecipe> &v, const char *id) {
 // The account is the source of truth, except for edits made on the panel that
 // haven't reached it yet (dirty): those win and are sent again.
 void merge_account(std::vector<PanelRecipe> &account) {
+  // Measure each synchronous stage of the cloud merge. The device log showed
+  // long display gaps at sync completion; this identifies whether matching,
+  // cloud re-queueing, flash persistence, or UI list rebuilding is responsible.
+  const uint32_t merge_started_us = micros();
+  uint32_t merge_build_us = 0, merge_push_us = 0, merge_save_us = 0;
+  uint32_t dirty_queued = 0;
   std::vector<PanelRecipe> out;
   std::vector<PanelRecipe> old = lib;
   for (PanelRecipe &c : account) {
@@ -2219,11 +2225,31 @@ void merge_account(std::vector<PanelRecipe> &account) {
     if (o.kind == KIND_STARTER) out.push_back(o);
   for (PanelRecipe &p : out) assign_uid(p);
   lib.swap(out);
-  for (const PanelRecipe &p : lib)
-    if (p.dirty && p.kind != KIND_STARTER && p.kind != KIND_SEED) cloud::push(p);
+  merge_build_us = micros() - merge_started_us;
+
+  const uint32_t push_started_us = micros();
+  for (const PanelRecipe &p : lib) {
+    if (p.dirty && p.kind != KIND_STARTER && p.kind != KIND_SEED) {
+      cloud::push(p);
+      ++dirty_queued;
+    }
+  }
+  merge_push_us = micros() - push_started_us;
+
+  const uint32_t save_started_us = micros();
   save_lib();
+  merge_save_us = micros() - save_started_us;
+
+  const uint32_t rebuild_started_us = micros();
   rebuild_lists();
   detail_follow_library();
+  const uint32_t rebuild_us = micros() - rebuild_started_us;
+  const uint32_t total_us = micros() - merge_started_us;
+  Serial.printf("[cloud-ui] recipes=%u dirty_queued=%u merge_ms=%u push_ms=%u save_ms=%u rebuild_ms=%u total_ms=%u\\n",
+                (unsigned)lib.size(), (unsigned)dirty_queued,
+                (unsigned)(merge_build_us / 1000), (unsigned)(merge_push_us / 1000),
+                (unsigned)(merge_save_us / 1000), (unsigned)(rebuild_us / 1000),
+                (unsigned)(total_us / 1000));
 }
 
 // A recipe edited (or created) on the panel.
