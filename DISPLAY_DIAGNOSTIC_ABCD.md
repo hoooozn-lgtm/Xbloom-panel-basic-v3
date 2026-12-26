@@ -45,10 +45,10 @@ The Wi-Fi initialization change loads saved preferences in A/C but does not crea
 ## Framebuffer ownership and wait behavior
 
 - VSYNC and framebuffer-reuse completion are counted independently.
-- `lv_display_flush_ready()` is called for the final DIRECT-mode frame only after the driver's framebuffer-reuse callback confirms completion.
-- If `esp_lcd_panel_draw_bitmap()` fails, the diagnostic latches a fault and deliberately withholds `flush_ready`.
-- If completion takes longer than 100 ms, the wait-overrun counter increments and the source framebuffer remains held. The code continues waiting; it does not release the buffer at the 100 ms threshold. If the completion callback eventually arrives, the buffer is released only then.
-- A permanently missing callback will therefore stall LVGL rather than permit unsafe framebuffer reuse.
+- For the final DIRECT-mode frame, the custom LVGL 9.1 flush-wait callback returns only after the driver's framebuffer-reuse callback confirms completion. LVGL 9.1 clears its pending-flush state when the custom wait callback returns; the wait callback therefore does not call `lv_display_flush_ready()` itself.
+- If `esp_lcd_panel_draw_bitmap()` fails, the diagnostic latches a fault and keeps the custom wait callback held. It does not return to LVGL.
+- If completion takes longer than 100 ms, the wait-overrun counter increments and the source framebuffer remains held. The code continues waiting; it does not return from the wait callback at the 100 ms threshold. If the completion callback eventually arrives, the wait callback returns and LVGL can then release the pending flush.
+- A permanently missing callback or failed submission therefore stalls the LVGL loop while emitting wait diagnostics rather than allowing unsafe framebuffer reuse.
 
 ## Important measurement limitation
 
