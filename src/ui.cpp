@@ -11,6 +11,9 @@
 #include <utility>
 #include <lvgl.h>
 #include <Preferences.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/task.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -2134,27 +2137,74 @@ void build_scale() {
 // ============================================================================
 const char *LIB_FILE = "/recipes.json";
 
+// A one-slot queue keeps only the newest immutable cache snapshot waiting for
+// flash. A snapshot already being written is owned by the worker; replacing a
+// queued snapshot cannot race with serialization or mutate the live library.
+struct SaveJob {
+  std::string *data = nullptr;
+  uint32_t queued_us = 0;
+  uint32_t serialize_us = 0;
+};
+QueueHandle_t save_queue = nullptr;
+
+void save_task(void *) {
+  SaveJob job;
+  for (;;) {
+    if (xQueueReceive(save_queue, &job, portMAX_DELAY) != pdTRUE || !job.data) continue;
+    const uint32_t queue_us = micros() - job.queued_us;
+    const uint32_t write_started_us = micros();
+    const bool ok = storage::write(LIB_FILE, *job.data);
+    const uint32_t write_us = micros() - write_started_us;
+    const size_t bytes = job.data->size();
+    const uint32_t total_us = job.serialize_us + queue_us + write_us;
+    Serial.printf("[lib-save-bg] bytes=%u serialize_ms=%u queue_ms=%u write_ms=%u total_ms=%u ok=%u\\n",
+                  (unsigned)bytes, (unsigned)(job.serialize_us / 1000),
+                  (unsigned)(queue_us / 1000), (unsigned)(write_us / 1000),
+                  (unsigned)(total_us / 1000), ok ? 1u : 0u);
+    if (!ok) Serial.println("[lib] background save failed");
+    delete job.data;
+    job.data = nullptr;
+  }
+}
+
 void assign_uid(PanelRecipe &p) {
   if (!p.uid) p.uid = next_uid++;
   else if (p.uid >= next_uid) next_uid = p.uid + 1;
 }
 
 void save_lib() {
-  // Separate JSON serialization from the LittleFS transaction. The previous
-  // cloud-ui timing grouped both operations, so it could not identify which
-  // part caused the sync-time pause.
+  // Serialize a stable copy on the UI task, then let the storage worker do
+  // the slow LittleFS transaction without waiting inside cloud/UI event handling.
   const uint32_t serialize_started_us = micros();
-  const std::string data = library::to_cache_json(lib);
+  auto *snapshot = new std::string(library::to_cache_json(lib));
   const uint32_t serialize_us = micros() - serialize_started_us;
 
-  const uint32_t write_started_us = micros();
-  const bool ok = storage::write(LIB_FILE, data);
-  const uint32_t write_us = micros() - write_started_us;
-  const uint32_t total_us = serialize_us + write_us;
-  Serial.printf("[lib-save] bytes=%u serialize_ms=%u write_ms=%u total_ms=%u ok=%u\n",
-                (unsigned)data.size(), (unsigned)(serialize_us / 1000),
-                (unsigned)(write_us / 1000), (unsigned)(total_us / 1000), ok ? 1u : 0u);
-  if (!ok) Serial.println("[lib] save failed");
+  if (!save_queue) {
+    // Preserve persistence if the worker could not be started.
+    const uint32_t write_started_us = micros();
+    const bool ok = storage::write(LIB_FILE, *snapshot);
+    const uint32_t write_us = micros() - write_started_us;
+    Serial.printf("[lib-save-fallback] bytes=%u serialize_ms=%u write_ms=%u ok=%u\\n",
+                  (unsigned)snapshot->size(), (unsigned)(serialize_us / 1000),
+                  (unsigned)(write_us / 1000), ok ? 1u : 0u);
+    delete snapshot;
+    return;
+  }
+
+  SaveJob job;
+  job.data = snapshot;
+  job.queued_us = micros();
+  job.serialize_us = serialize_us;
+
+  // Coalesce snapshots that have not started writing. The worker may already
+  // own an older snapshot; this latest one will be written immediately after it.
+  SaveJob stale;
+  if (xQueueReceive(save_queue, &stale, 0) == pdTRUE) delete stale.data;
+  if (xQueueSend(save_queue, &job, pdMS_TO_TICKS(50)) != pdTRUE) {
+    // Do not perform a second concurrent LittleFS write if the queue is busy.
+    Serial.println("[lib-save] background queue unavailable; latest snapshot not queued");
+    delete snapshot;
+  }
 }
 
 void load_lib() {
@@ -2927,6 +2977,13 @@ void set_label_text(void *label, const char *text) { set_text((lv_obj_t *)label,
 
 void begin() {
   storage::begin();
+  save_queue = xQueueCreate(1, sizeof(SaveJob));
+  if (!save_queue ||
+      xTaskCreatePinnedToCore(save_task, "recipe-save", 4096, nullptr, 1, nullptr, 0) != pdPASS) {
+    if (save_queue) vQueueDelete(save_queue);
+    save_queue = nullptr;
+    Serial.println("[lib-save] background task unavailable; using synchronous fallback");
+  }
   load_language();
   load_lib();
   build_home_screen();
@@ -2968,7 +3025,15 @@ void tick() {
   int n = 0;
   while (n++ < 24 && ble_link::poll(e)) handle(e);
   cloud::Event ce;
-  while (cloud::poll(ce)) handle_cloud(ce);
+  while (cloud::poll(ce)) {
+    const uint32_t event_started_us = micros();
+    handle_cloud(ce);
+    const uint32_t event_us = micros() - event_started_us;
+    if (ce.type == cloud::Ev::Synced || event_us >= 20000) {
+      Serial.printf("[cloud-ui-event] type=%u handle_ms=%u\\n",
+                    (unsigned)ce.type, (unsigned)(event_us / 1000));
+    }
+  }
 
   static uint32_t last = 0;
   if (millis() - last > 200) {
