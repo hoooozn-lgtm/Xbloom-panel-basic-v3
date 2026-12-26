@@ -62,13 +62,12 @@ static bool IRAM_ATTR on_display_vsync(
 static bool IRAM_ATTR on_frame_buf_complete(
     esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *user_ctx) {
   (void)user_ctx;
+  // This IDF callback means the frame buffer is safe to reuse. One callback
+  // is the driver's ownership handoff; VSYNC is tracked independently.
+  const uint32_t now_us = (uint32_t)esp_timer_get_time();
   portENTER_CRITICAL_ISR(&display_completion_mux);
   ++display_completion_seq;
   ++display_frame_complete_count;
-  portEXIT_CRITICAL_ISR(&display_completion_mux);
-  // Nominal Basic V3 scan period at 15 MHz is about 28.7 ms.
-  const uint32_t now_us = (uint32_t)esp_timer_get_time();
-  portENTER_CRITICAL_ISR(&display_completion_mux);
   const uint32_t previous_us = display_frame_last_us;
   display_frame_last_us = now_us;
   if (previous_us != 0) {
@@ -84,33 +83,73 @@ static bool IRAM_ATTR on_frame_buf_complete(
 
 // LVGL DIRECT mode waits here until the RGB driver has finished using the old FB.
 static void disp_flush_wait(lv_display_t *disp) {
-  if (lv_display_flush_is_last(disp)) {
-    const uint32_t started_ms = millis();
-    for (;;) {
-      uint32_t completed_seq;
-      uint32_t target_seq;
-      bool submit_failed;
-      portENTER_CRITICAL(&display_completion_mux);
-      completed_seq = display_completion_seq;
-      target_seq = display_flush_completion_target;
-      submit_failed = display_flush_submit_failed;
-      portEXIT_CRITICAL(&display_completion_mux);
-      if (submit_failed || (target_seq != 0 && (int32_t)(completed_seq - target_seq) >= 0)) break;
-      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-    }
-    const uint32_t elapsed = millis() - started_ms;
-    portENTER_CRITICAL(&display_completion_mux);
-    ++display_flush_wait_count;
-    if (elapsed > display_flush_max_wait_ms) display_flush_max_wait_ms = elapsed;
-    portEXIT_CRITICAL(&display_completion_mux);
-    portENTER_CRITICAL(&display_completion_mux);
-    display_flush_completion_target = 0;
-    display_flush_submit_failed = false;
-    portEXIT_CRITICAL(&display_completion_mux);
+  // LVGL 9.1's custom wait callback must clear the flushing flag itself.
+  // A callback with no outstanding submission is valid and must not block.
+  if (!lv_display_flush_is_last(disp)) {
+    lv_display_flush_ready(disp);
+    return;
   }
+
+  const uint32_t started_ms = millis();
+  uint32_t last_wait_notice_ms = 0;
+  bool overrun_reported = false;
+
+  for (;;) {
+    uint32_t completed_seq;
+    uint32_t target_seq;
+    bool submit_failed;
+
+    portENTER_CRITICAL(&display_completion_mux);
+    completed_seq = display_completion_seq;
+    target_seq = display_flush_completion_target;
+    submit_failed = display_flush_submit_failed;
+    portEXIT_CRITICAL(&display_completion_mux);
+
+    // No pending framebuffer handoff: release LVGL's wait state immediately.
+    if (target_seq == 0 && !submit_failed) break;
+
+    // draw_bitmap rejected the submission, so the RGB driver never acquired
+    // the source buffer. Clear the fault and release the wait state safely.
+    if (submit_failed) {
+      portENTER_CRITICAL(&display_completion_mux);
+      display_flush_submit_failed = false;
+      display_flush_completion_target = 0;
+      portEXIT_CRITICAL(&display_completion_mux);
+      Serial.println("[display] framebuffer submission failed; LVGL flush released without DMA handoff");
+      break;
+    }
+
+    if (target_seq != 0 && (int32_t)(completed_seq - target_seq) >= 0) {
+      const uint32_t elapsed = millis() - started_ms;
+      portENTER_CRITICAL(&display_completion_mux);
+      ++display_flush_wait_count;
+      if (elapsed > display_flush_max_wait_ms) display_flush_max_wait_ms = elapsed;
+      display_flush_completion_target = 0;
+      portEXIT_CRITICAL(&display_completion_mux);
+      break;
+    }
+
+    const uint32_t elapsed = millis() - started_ms;
+    if (!overrun_reported && elapsed >= 100) {
+      overrun_reported = true;
+      Serial.printf("[display] framebuffer-reuse wait exceeded 100 ms; source remains held (%lu ms)\\n",
+                    (unsigned long)elapsed);
+    }
+    if (overrun_reported && elapsed - last_wait_notice_ms >= 1000) {
+      last_wait_notice_ms = elapsed;
+      Serial.printf("[display] still waiting for framebuffer-reuse callback (%lu ms); source remains held\\n",
+                    (unsigned long)elapsed);
+    }
+
+    // A timeout is diagnostic only: never release a buffer the RGB driver
+    // may still be reading. The loop exits only on completion or failed submit.
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(20));
+  }
+
+  // In the pinned LVGL 9.1 source, wait_for_flushing() does not clear
+  // disp->flushing after invoking a custom callback; do it explicitly here.
   lv_display_flush_ready(disp);
 }
-
 static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
   (void)area;
   const uint32_t started_ms = millis();
@@ -161,8 +200,9 @@ static Screen screen = Screen::On;
 static bool swallow_touch = false;  // the touch that wakes the screen does nothing else
 
 static void backlight(uint8_t level) {
-  // Basic 5.0 V3.0 drives the backlight directly from active-high GPIO2.
-  ledcWrite(2, level);
+  // GPIO2 PWM caused visible flicker on the physical panel. Use DC ON/OFF:
+  // visible states stay at full brightness; only the explicit Off state is dark.
+  digitalWrite(2, level > 0 ? HIGH : LOW);
 }
 
 static void set_screen(Screen s) {
@@ -242,8 +282,8 @@ static void bring_up_power_and_touch() {
   delay(50);
   touch_init();
 
-  // Active-high backlight PWM on GPIO2; retain the UI's dim/clock/off states.
-  if (!ledcAttach(2, 5000, 8)) Serial.println("[board] GPIO2 LEDC attach failed");
+  // Active-high GPIO2 backlight in DC mode; avoid PWM-related panel flicker.
+  pinMode(2, OUTPUT);
   backlight(BL_ON);
 }
 
@@ -306,7 +346,7 @@ static void bring_up_display() {
   esp_lcd_rgb_panel_event_callbacks_t callbacks = {};
   callbacks.on_vsync = on_display_vsync;
   callbacks.on_frame_buf_complete = on_frame_buf_complete;
-  ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &callbacks, d));
+  ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &callbacks, nullptr));
   Serial.printf("[display] esp_lcd RGB ready, %ux%u, RGB565, PCLK=15MHz, dual framebuffer\n",
                 (unsigned)LCD_H_RES, (unsigned)LCD_V_RES);
 
