@@ -2151,7 +2151,7 @@ void save_lib() {
   const bool ok = storage::write(LIB_FILE, data);
   const uint32_t write_us = micros() - write_started_us;
   const uint32_t total_us = serialize_us + write_us;
-  Serial.printf("[lib-save] bytes=%u serialize_ms=%u write_ms=%u total_ms=%u ok=%u\\n",
+  Serial.printf("[lib-save] bytes=%u serialize_ms=%u write_ms=%u total_ms=%u ok=%u\n",
                 (unsigned)data.size(), (unsigned)(serialize_us / 1000),
                 (unsigned)(write_us / 1000), (unsigned)(total_us / 1000), ok ? 1u : 0u);
   if (!ok) Serial.println("[lib] save failed");
