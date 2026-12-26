@@ -105,6 +105,10 @@ static void disp_flush_wait(lv_display_t *disp) {
     submit_failed = display_flush_submit_failed;
     portEXIT_CRITICAL(&display_completion_mux);
 
+    // LVGL 9.1 may call flush_wait_cb when no framebuffer submission is pending.
+    // A failed submission is different: keep the source buffer held below.
+    if (target_seq == 0 && !submit_failed) return;
+
     const uint32_t elapsed = millis() - started_ms;
 
     if (submit_failed) {
@@ -343,7 +347,7 @@ static void bring_up_display() {
   esp_lcd_rgb_panel_event_callbacks_t callbacks = {};
   callbacks.on_vsync = on_display_vsync;
   callbacks.on_frame_buf_complete = on_frame_buf_complete;
-  ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &callbacks, d));
+  ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &callbacks, nullptr));
   Serial.printf("[display] esp_lcd RGB ready, %ux%u, RGB565, PCLK=15MHz, dual framebuffer\n",
                 (unsigned)LCD_H_RES, (unsigned)LCD_V_RES);
 
