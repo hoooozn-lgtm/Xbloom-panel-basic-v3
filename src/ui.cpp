@@ -853,7 +853,7 @@ void build_recipes_page(lv_obj_t *page) {
 // SETTINGS (third tab) + Wi-Fi, password and software-update screens
 // ============================================================================
 lv_obj_t *scr_wifi, *scr_pass, *scr_update;
-lv_obj_t *st_wifi_val, *st_ver_val, *st_machine_val, *sw_clock, *sw_night, *st_sync_val, *st_sync_btn, *st_sleep_dd, *st_ccolor_dd;
+lv_obj_t *st_wifi_val, *st_ver_val, *sw_clock, *sw_night, *st_sync_val, *st_sync_btn, *st_sleep_dd, *st_ccolor_dd;
 void refresh_screen_prefs();
 void refresh_sync_row();
 lv_obj_t *wf_list, *wf_status_title, *wf_status_sub, *wf_forget, *wf_scan_lbl;
@@ -1030,9 +1030,6 @@ void build_settings_page(lv_obj_t *page) {
   lv_dropdown_set_selected(language_dd, ui_language);
   refresh_screen_prefs();
 
-  lv_obj_t *c3 = section(content, "ABOUT", M, y0 + 24 + 5 * rh + G, cw, 1, rh);
-  row(c3, 0, rh, "Machine", &st_machine_val, nullptr);
-  set_text(st_machine_val, "Not connected");
 }
 
 void format_clock(const struct tm &t, char *hm, size_t n);
@@ -2683,7 +2680,6 @@ void set_link(LinkState s, const char *name) {
   link = s;
   if (name && *name) strncpy(machine_name, name, sizeof machine_name - 1);
   set_text(home_name, machine_name);
-  if (st_machine_val) set_text(st_machine_val, s == LinkState::Connected ? machine_name : "Not connected");
   const bool ok = s == LinkState::Connected;
   show(home_spin, !ok);
   show(home_dot, ok);
