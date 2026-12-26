@@ -130,7 +130,7 @@ static void disp_flush_wait(lv_display_t *disp) {
       portEXIT_CRITICAL(&display_completion_mux);
 
       if (overrun_recorded) {
-        Serial.printf("[display] framebuffer-reuse callback arrived after %lu ms; LVGL wait may now return safely\\n",
+        Serial.printf("[display] framebuffer-reuse callback arrived after %lu ms; LVGL wait may now return safely\n",
                       (unsigned long)elapsed);
       }
       // LVGL 9.1 clears its flushing state when this wait callback returns.
@@ -145,7 +145,7 @@ static void disp_flush_wait(lv_display_t *disp) {
       if (elapsed > display_flush_wait_overrun_max_ms)
         display_flush_wait_overrun_max_ms = elapsed;
       portEXIT_CRITICAL(&display_completion_mux);
-      Serial.printf("[display] framebuffer completion wait exceeded 100 ms; source remains held, elapsed=%lu ms\\n",
+      Serial.printf("[display] framebuffer completion wait exceeded 100 ms; source remains held, elapsed=%lu ms\n",
                     (unsigned long)elapsed);
     }
 
@@ -157,7 +157,7 @@ static void disp_flush_wait(lv_display_t *disp) {
     }
     if (overrun_recorded && elapsed - last_wait_notice_ms >= 1000) {
       last_wait_notice_ms = elapsed;
-      Serial.printf("[display] still waiting for framebuffer-reuse callback: %lu ms; callback return withheld\\n",
+      Serial.printf("[display] still waiting for framebuffer-reuse callback: %lu ms; callback return withheld\n",
                     (unsigned long)elapsed);
     }
 
