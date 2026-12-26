@@ -110,7 +110,7 @@ const char *tr(const char *s) {
     {"Grind size", "درجة الطحن"},
     {"Coffee to water ratio", "نسبة القهوة إلى الماء"},
     {"Rotation per minute", "سرعة الدوران"},
-    {"Sync now", "Sync Now"},
+    {"Sync now", "Sync now"},
     {"Syncing...", "جار المزامنة..."},
     {"Synced", "تمت المزامنة"},
     {"Connected", "متصل"},
@@ -539,16 +539,9 @@ lv_obj_t *recipe_tile(lv_obj_t *parent, int x, int y, int w, int h, const PanelR
   lv_label_set_long_mode(top, LV_LABEL_LONG_DOT);
   lv_obj_set_width(top, w - 24);
   if (show_name) lv_obj_set_height(top, 2 * lv_font_get_line_height(&inter_20b));
-  if (ui_language == 1) {
-    lv_obj_set_style_base_dir(top, LV_BASE_DIR_RTL, 0);
-    lv_obj_set_style_text_align(top, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(top, LV_ALIGN_TOP_RIGHT, -12, 10);
-  } else {
-    lv_obj_set_pos(top, 12, 10);
-  }
+  lv_obj_set_pos(top, 12, 10);
   lv_obj_t *cup = cup_icon(t, p.r.cup_type, ink);
-  lv_obj_align(cup, ui_language == 1 ? LV_ALIGN_BOTTOM_RIGHT : LV_ALIGN_BOTTOM_LEFT,
-               ui_language == 1 ? -12 : 12, -12);
+  lv_obj_align(cup, LV_ALIGN_BOTTOM_LEFT, 12, -12);
   lv_obj_set_user_data(t, (void *)(uintptr_t)p.uid);
   return t;
 }
@@ -570,9 +563,7 @@ const int CARD_BASELINE = 18;  // value baseline, px above the card's bottom edg
 void card_render(ValueCard &c) {
   const int inner = lv_obj_get_width(c.card) - 16;
   const double r = (c.v - c.min) / (c.max - c.min);
-  const int fill_w = (int)(inner * fmax(0.04, fmin(1.0, r)));
-  lv_obj_set_width(c.fill, fill_w);
-  lv_obj_set_x(c.fill, ui_language == 1 ? lv_obj_get_width(c.card) - 6 - fill_w : 6);
+  lv_obj_set_width(c.fill, (int)(inner * fmax(0.04, fmin(1.0, r))));
   char buf[16];
   snprintf(buf, sizeof buf, c.fmt, c.v);
   set_text(c.value, buf);
@@ -586,7 +577,6 @@ void card_event(lv_event_t *e) {
   lv_obj_get_coords(c.card, &a);
   double r = (double)(p.x - a.x1 - 8) / (lv_area_get_width(&a) - 16);
   r = fmax(0, fmin(1, r));
-  if (ui_language == 1) r = 1.0 - r;
   const double v = c.min + round(r * (c.max - c.min) / c.step) * c.step;
   const bool released = lv_event_get_code(e) == LV_EVENT_RELEASED;
   if (v != c.v || released) {
@@ -605,9 +595,6 @@ ValueCard *value_card(lv_obj_t *parent, int x, int y, int w, int h, const char *
   lv_obj_set_style_border_width(c.card, 2, 0);
   c.fill = box(c.card, 6, 6, 10, h - 12, fill, R - 6);
   lv_obj_t *n = text(c.card, name, &inter_20, hex(SUB));
-  // Keep the original module-card geometry in both UI languages.
-  // Arabic labels remain Arabic, but numeric readouts retain the original
-  // left-title / bottom-right value arrangement used by the machine screens.
   lv_obj_set_pos(n, 20, 14);
   c.unit = text(c.card, unit, &inter_20, hex(SUB));
   baseline_align(c.unit, LV_ALIGN_BOTTOM_RIGHT, -20, CARD_BASELINE);
@@ -805,33 +792,17 @@ void build_recipe_list() {
     lv_obj_set_user_data(row, (void *)(uintptr_t)lib[i].uid);
     on_click(row, on_recipe_tile);
     pressable(row);
-    const int row_w = W - 2 * M;
-    recipe_tile(row, ui_language == 1 ? row_w - TILE : 0,
-                (ROW_H - TILE) / 2, TILE, TILE, lib[i], false);
+    recipe_tile(row, 0, (ROW_H - TILE) / 2, TILE, TILE, lib[i], false);
     lv_obj_t *n = text(row, lib[i].r.name, &inter_20b, hex(TEXT));
     lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(n, row_w - TILE - 80);
-    if (ui_language == 1) {
-      lv_obj_set_style_base_dir(n, LV_BASE_DIR_RTL, 0);
-      lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_RIGHT, 0);
-      lv_obj_align(n, LV_ALIGN_TOP_LEFT, 20, 18);
-    } else {
-      lv_obj_set_pos(n, TILE + 20, 18);
-    }
+    lv_obj_set_width(n, W - 2 * M - TILE - 80);
+    lv_obj_set_pos(n, TILE + 20, 18);
     char buf[64];
     recipe_line(lib[i].r, buf, sizeof buf);
     lv_obj_t *s = text(row, buf, &inter_16, hex(MUTED));
-    if (ui_language == 1) {
-      lv_obj_set_style_base_dir(s, LV_BASE_DIR_LTR, 0);
-      lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_RIGHT, 0);
-      lv_obj_align(s, LV_ALIGN_TOP_LEFT, 20, 48);
-    } else {
-      lv_obj_set_pos(s, TILE + 20, 48);
-    }
-    lv_obj_t *chev = text(row, ui_language == 1 ? LV_SYMBOL_LEFT : LV_SYMBOL_RIGHT,
-                          &lv_font_montserrat_16, hex(0x48484A));
-    lv_obj_align(chev, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
-                 ui_language == 1 ? 4 : -4, 0);
+    lv_obj_set_pos(s, TILE + 20, 48);
+    lv_obj_t *chev = text(row, LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
+    lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -4, 0);
     if (lib[i].dirty && lib[i].kind != KIND_SEED && cloud::state() == cloud::Acct::SignedIn) {
       lv_obj_t *d = text(row, "Not saved to account", &inter_14, hex(0xE0A458));
       lv_obj_align(d, LV_ALIGN_RIGHT_MID, -28, 0);
@@ -894,9 +865,9 @@ net::Wifi last_wifi = (net::Wifi)255;
 
 // A titled group of rows (iOS-style inset list).
 lv_obj_t *section(lv_obj_t *parent, const char *title, int x, int y, int w, int rows, int row_h) {
-  lv_obj_t *t = text(parent, tr(title), &inter_14, hex(MUTED));
-  lv_obj_update_layout(t);
-  lv_obj_set_pos(t, ui_language == 1 ? x + w - lv_obj_get_width(t) - 4 : x + 4, y);
+  lv_obj_t *t = text(parent, title, &inter_14, hex(MUTED));
+  if (ui_language == 1) lv_obj_align(t, LV_ALIGN_TOP_RIGHT, -x - 4, y);
+  else lv_obj_set_pos(t, x + 4, y);
   return box(parent, x, y + 24, w, rows * row_h, 0x1C1C1E, R_SM);
 }
 
@@ -905,7 +876,7 @@ lv_obj_t *row(lv_obj_t *card, int i, int h, const char *label, lv_obj_t **value_
   const int w = lv_obj_get_style_width(card, 0);
   lv_obj_t *r = group(card, 0, i * h, w, h);
   if (i > 0) box(r, 16, 0, w - 16, 1, HAIRLINE, 0);
-  lv_obj_t *l = text(r, tr(label), &inter_20, hex(TEXT));
+  lv_obj_t *l = text(r, label, &inter_20, hex(TEXT));
   lv_obj_align(l, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID,
                ui_language == 1 ? -16 : 16, 0);
   int right = -16;
@@ -946,7 +917,7 @@ lv_obj_t *toggle(lv_obj_t *row_obj, bool on, lv_event_cb_t cb) {
 }
 
 // A compact dark drop-down list on the right of a settings row.
-lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb, bool force_ltr = false) {
+lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_t *d = lv_dropdown_create(row_obj);
   lv_dropdown_set_options_static(d, options);
   lv_obj_set_size(d, 140, 38);
@@ -956,11 +927,8 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb, boo
   lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(d, 0, 0);
   lv_obj_set_style_radius(d, 10, 0);
-  const lv_base_dir_t text_dir = (ui_language == 1 && !force_ltr) ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR;
-  lv_obj_set_style_base_dir(d, text_dir, 0);
-  lv_obj_set_style_text_align(d, text_dir == LV_BASE_DIR_RTL ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   lv_obj_set_style_text_color(d, hex(TEXT), 0);
-  lv_obj_set_style_text_font(d, (ui_language == 1 && !force_ltr) ? &font_cairo_arabic_16 : &inter_16, 0);
+  lv_obj_set_style_text_font(d, &inter_16, 0);
   lv_obj_set_style_pad_hor(d, 12, 0);
   lv_obj_set_style_pad_ver(d, 9, 0);
   lv_obj_set_style_text_font(d, &lv_font_montserrat_14, LV_PART_INDICATOR);  // the arrow is an icon glyph
@@ -969,10 +937,8 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb, boo
   lv_obj_set_style_bg_color(l, hex(0x2C2C2E), 0);
   lv_obj_set_style_border_width(l, 0, 0);
   lv_obj_set_style_radius(l, 12, 0);
-  lv_obj_set_style_base_dir(l, text_dir, 0);
-  lv_obj_set_style_text_align(l, text_dir == LV_BASE_DIR_RTL ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
   lv_obj_set_style_text_color(l, hex(TEXT), 0);
-  lv_obj_set_style_text_font(l, (ui_language == 1 && !force_ltr) ? &font_cairo_arabic_20 : &inter_20, 0);
+  lv_obj_set_style_text_font(l, &inter_20, 0);
   lv_obj_set_style_text_line_space(l, 18, 0);
   lv_obj_set_style_pad_all(l, 10, 0);
   lv_obj_set_style_max_height(l, 300, 0);
@@ -1008,37 +974,34 @@ void open_update(lv_event_t * = nullptr);
 void back_to_settings(lv_event_t *) { load(scr_home, Anim::PopRight); }
 
 void build_settings_page(lv_obj_t *page) {
-  // Keep the page viewport fixed above the bottom tab bar. Scroll the content
-  // viewport itself so gestures over labels, rows and cards move the settings
-  // list consistently in both interface languages.
+  // The viewport stays fixed above the tab bar. A deliberately taller inner
+  // content object gives LVGL a real scroll extent so ABOUT remains reachable.
+  lv_obj_add_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(page, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
+  lv_obj_set_scroll_snap_y(page, LV_SCROLL_SNAP_NONE);
+  lv_obj_add_flag(page, LV_OBJ_FLAG_SCROLL_ELASTIC | LV_OBJ_FLAG_SCROLL_MOMENTUM);
+  lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_set_style_pad_all(page, 0, LV_PART_MAIN);
 
-  lv_obj_t *content = box(page, 0, 0, W, H - TABBAR_H, BG, 0);
-  lv_obj_add_flag(content, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(content, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_AUTO);
-  lv_obj_set_scroll_snap_y(content, LV_SCROLL_SNAP_NONE);
-  lv_obj_add_flag(content, LV_OBJ_FLAG_SCROLL_ELASTIC | LV_OBJ_FLAG_SCROLL_MOMENTUM);
-  lv_obj_t *t = text(content, tr("Settings"), &inter_34b, hex(TEXT));
-  if (ui_language == 1) lv_obj_align(t, LV_ALIGN_TOP_RIGHT, -M, SB + 2);
-  else lv_obj_set_pos(t, M, SB + 2);
-  const int rh = 52, cw = (W - 2 * M - G) / 2, y0 = 84;
-  const int x1 = ui_language == 1 ? M + cw + G : M;
-  const int x2 = ui_language == 1 ? M : M + cw + G;
+  lv_obj_t *content = box(page, 0, 0, W, 500, BG, 0);
+  lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *t = text(content, "Settings", &inter_34b, hex(TEXT));
+  lv_obj_set_pos(t, M, SB + 2);
+  const int rh = 52, cw = (W - 2 * M - G) / 2, y0 = 84, x2 = M + cw + G;
 
-  lv_obj_t *c1 = section(content, "CONNECTION", x1, y0, cw, 4, rh);
+  lv_obj_t *c1 = section(content, "CONNECTION", M, y0, cw, 4, rh);
   row(c1, 0, rh, "Wi-Fi", &st_wifi_val, open_wifi);
   row(c1, 1, rh, "Software update", &st_ver_val, open_update);
   row(c1, 2, rh, "xBloom account", &st_acc_val, open_account);
   // Sync: a button on the right, the last sync time next to it
   lv_obj_t *rs = row(c1, 3, rh, "Recipes", nullptr, nullptr);
-  st_sync_btn = pill(rs, ui_language == 1 ? 16 : cw - 16 - 120, (rh - 36) / 2, 120, 36, "Sync now", 0xFFFFFF, 0x000000, [](lv_event_t *) {
+  st_sync_btn = pill(rs, cw - 16 - 120, (rh - 36) / 2, 120, 36, "Sync now", 0xFFFFFF, 0x000000, [](lv_event_t *) {
     if (cloud::state() == cloud::Acct::SignedIn) { cloud::sync_now(); refresh_sync_row(); }
     else open_account();
   });
   st_sync_val = text(rs, "", &inter_16, hex(MUTED));
-  lv_obj_align(st_sync_val, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
-               ui_language == 1 ? 16 + 120 + 12 : -(16 + 120 + 12), 0);
+  lv_obj_align(st_sync_val, LV_ALIGN_RIGHT_MID, -(16 + 120 + 12), 0);
   set_text(st_ver_val, FW_VERSION);
 
   lv_obj_t *c2 = section(content, "SCREEN", x2, y0, cw, 5, rh);
@@ -1050,9 +1013,9 @@ void build_settings_page(lv_obj_t *page) {
   st_sleep_dd = dropdown(rsl, "1 min\n3 min\n5 min\n10 min\nNever", [](lv_event_t *e) {
     static const int opts[] = {1, 3, 5, 10, 0};
     net::set_pref_sleep_min(opts[lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 5]);
-  }, true);
+  });
   lv_obj_t *rcc = row(c2, 2, rh, "Clock colour", nullptr, nullptr);
-  st_ccolor_dd = dropdown(rcc, "White\nBlue\nBrown", [](lv_event_t *e) {
+  st_ccolor_dd = dropdown(rcc, tr("White\nBlue\nBrown"), [](lv_event_t *e) {
     net::set_pref_clock_color(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 3);
   });
   lv_obj_t *r2 = row(c2, 3, rh, "Off at night (11 PM-6 AM)", nullptr, nullptr);
@@ -1063,11 +1026,11 @@ void build_settings_page(lv_obj_t *page) {
   language_dd = dropdown(rl, "ENGLISH\nARABIC", [](lv_event_t *e) {
     save_language(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) == 1 ? 1 : 0);
     show_toast("Restart the panel to apply language.");
-  }, true);
+  });
   lv_dropdown_set_selected(language_dd, ui_language);
   refresh_screen_prefs();
 
-  lv_obj_t *c3 = section(content, "ABOUT", x1, y0 + 24 + 5 * rh + G, cw, 1, rh);
+  lv_obj_t *c3 = section(content, "ABOUT", M, y0 + 24 + 5 * rh + G, cw, 1, rh);
   row(c3, 0, rh, "Machine", &st_machine_val, nullptr);
   set_text(st_machine_val, "Not connected");
 }
@@ -1310,16 +1273,29 @@ static const lv_buttonmatrix_ctrl_t english_special_ctrl[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
   2,6,2,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
 };
+static const char *arabic_special_map[] = {
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\n",
+  "AR", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
+  "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
+  "CANCEL", "EN", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
+};
+static const lv_buttonmatrix_ctrl_t arabic_special_ctrl[] = {
+  1,1,1,1,1,1,1,1,1,1,2,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, 1,1,1,1,1,1,1,1,1,1,1,
+  1,1,1,1,1,1,1,1,1,1,1,1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+  2,6,2,3,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+};
 static const char *arabic_keyboard_map[] = {
   "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "DEL", "\n",
-  "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", "آ", "\n",
+  "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", "DEL", "\n",
   "ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د", "أ", "إ", "ئ", "\n",
-  "CANCEL", "abc", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
+  "CANCEL", "EN", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
 };
 static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map[] = {
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5,
   4,4,4,4,4,4,4,4,4,4,4,7,
-  4,4,4,4,4,4,4,4,4,4,4,4,
+  4,4,4,4,4,4,4,4,4,4,4,7,
   1,1,1,1,1,1,1,1,1,1,1,1,1,
   LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
   2,6,2,3,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
@@ -1348,12 +1324,6 @@ void set_keyboard_language(bool arabic) {
                         english_special_map, english_special_ctrl);
     lv_obj_set_style_text_font(te_keyboard, &inter_20, LV_PART_ITEMS);
   }
-  // LVGL 9.1 button-matrix applies _lv_text_ap_proc() to every key label
-  // when LV_USE_ARABIC_PERSIAN_CHARS is enabled. Keep the matrix LTR so its
-  // button positions and existing key order do not get mirrored in Arabic;
-  // each one-letter Arabic key is shaped to its isolated presentation form.
-  lv_obj_set_style_base_dir(te_keyboard, LV_BASE_DIR_LTR, LV_PART_MAIN);
-  lv_obj_set_style_text_align(te_keyboard, LV_TEXT_ALIGN_CENTER, LV_PART_ITEMS);
   update_text_entry_direction(arabic);
   te_render();
 }
@@ -1413,16 +1383,26 @@ void build_text_entry() {
     const uint32_t id = lv_buttonmatrix_get_selected_button(kb);
     const char *key = lv_buttonmatrix_get_button_text(kb, id);
     if (!key) return;
-    if (strcmp(key, "abc") == 0) { set_keyboard_language(false); return; }
+    if (strcmp(key, "EN") == 0) { set_keyboard_language(false); return; }
     if (strcmp(key, "AR") == 0) { if (te_allow_arabic) set_keyboard_language(true); return; }
     if (strcmp(key, "ABC") == 0) {
       lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_UPPER);
       lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, english_upper_map, english_upper_ctrl);
       return;
     }
+    // Both "abc" labels (uppercase return and symbols return) go back to
+    // the English lowercase layout.
+    if (strcmp(key, "abc") == 0) {
+      lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+      lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_LOWER, english_lower_map, english_lower_ctrl);
+      return;
+    }
     if (strcmp(key, "1#") == 0) {
       lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_SPECIAL);
-      lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, english_special_map, english_special_ctrl);
+      if (te_input_arabic)
+        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, arabic_special_map, arabic_special_ctrl);
+      else
+        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, english_special_map, english_special_ctrl);
       return;
     }
     if (strcmp(key, "DEL") == 0) { te_backspace(); return; }
@@ -1465,11 +1445,11 @@ void open_password(const char *ssid) {
   strlcpy(pw_ssid, ssid, sizeof pw_ssid);
   char buf[64];
   snprintf(buf, sizeof buf, "Join \"%s\"", ssid);
-  open_text_entry("", "", "", true, "Join", scr_wifi, [](const char *t) {
+  open_text_entry(buf, "", "", true, "Join", scr_wifi, [](const char *t) {
     net::join(pw_ssid, t);
     refresh_wifi_status();
     load(scr_wifi, Anim::PopRight);
-  }, 63, false);
+  });
 }
 
 // ---- software update ------------------------------------------------------
@@ -1650,12 +1630,7 @@ void build_modal() {
 }
 
 // Detail layout: two columns under the back row.
-const int D_TOP = 92, D_LEFT_W = 360;
-// Resolve these positions after load_language(): namespace-scope constants would
-// capture the default English language before Preferences are loaded.
-int detail_left_x() { return ui_language == 1 ? W - M - D_LEFT_W : M; }
-int detail_right_x() { return ui_language == 1 ? M : M + D_LEFT_W + 24; }
-int detail_right_w() { return W - 2 * M - D_LEFT_W - 24; }
+const int D_TOP = 92, D_LEFT_W = 360, D_RIGHT_X = M + D_LEFT_W + 24, D_RIGHT_W = W - M - D_RIGHT_X;
 const int D_HDR_H = 160, D_STATS_Y = D_TOP + D_HDR_H + 12, D_STATS_H = 84;
 const int D_BTN_H = 96, D_BTN_Y = H - M - D_BTN_H;
 
@@ -1693,47 +1668,37 @@ void build_detail() {
   pressable(hb);
 
   // ---- header card ----
-  lv_obj_t *hdr = box(scr_detail, detail_left_x(), D_TOP, D_LEFT_W, D_HDR_H, bg, R_SM);
+  lv_obj_t *hdr = box(scr_detail, M, D_TOP, D_LEFT_W, D_HDR_H, bg, R_SM);
   char n[4];
   snprintf(n, sizeof n, "%d", r.n_pours);
   lv_obj_t *num = text(hdr, n, &inter_120_bold, ghost);
-  baseline_align(num, ui_language == 1 ? LV_ALIGN_BOTTOM_LEFT : LV_ALIGN_BOTTOM_RIGHT,
-                 ui_language == 1 ? 16 : -16, -6);
+  baseline_align(num, LV_ALIGN_BOTTOM_RIGHT, -16, -6);
   lv_obj_t *pw = text(hdr, "POURS", &inter_26b, ghost);
-  lv_obj_align(pw, ui_language == 1 ? LV_ALIGN_TOP_LEFT : LV_ALIGN_TOP_RIGHT,
-               ui_language == 1 ? 16 : -16, 12);
+  lv_obj_align(pw, LV_ALIGN_TOP_RIGHT, -16, 12);
   lv_obj_t *cup = cup_icon(hdr, r.cup_type, ink);
-  lv_obj_align(cup, ui_language == 1 ? LV_ALIGN_TOP_RIGHT : LV_ALIGN_TOP_LEFT,
-               ui_language == 1 ? -20 : 20, 20);
+  lv_obj_set_pos(cup, 20, 20);
   lv_obj_t *cl = text(hdr, recipes::cup_name(r.cup_type), &inter_20, ink);
-  lv_obj_align(cl, ui_language == 1 ? LV_ALIGN_TOP_RIGHT : LV_ALIGN_TOP_LEFT,
-               ui_language == 1 ? -52 : 52, 17);
+  lv_obj_set_pos(cl, 52, 17);
   lv_obj_t *name = text(hdr, r.name, &inter_20, dark);
   lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
   lv_obj_set_width(name, D_LEFT_W - 140);
-  lv_obj_align(name, ui_language == 1 ? LV_ALIGN_TOP_RIGHT : LV_ALIGN_TOP_LEFT,
-               ui_language == 1 ? -20 : 20, 66);
-  lv_obj_set_style_base_dir(name, ui_language == 1 ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
-  lv_obj_set_style_text_align(name, ui_language == 1 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+  lv_obj_set_pos(name, 20, 66);
   char buf[48];
   snprintf(buf, sizeof buf, "1:%g", ratio_of(r));
   lv_obj_t *ratio = text(hdr, buf, &inter_34b, dark);
-  baseline_align(ratio, ui_language == 1 ? LV_ALIGN_BOTTOM_RIGHT : LV_ALIGN_BOTTOM_LEFT,
-                 ui_language == 1 ? -20 : 20, 22);
+  baseline_align(ratio, LV_ALIGN_BOTTOM_LEFT, 20, 22);
   lv_obj_t *sep = box(hdr, 0, 0, 2, 30, 0, 0);
   lv_obj_set_style_bg_color(sep, dark, 0);
   lv_obj_set_style_bg_opa(sep, LV_OPA_40, 0);
   lv_obj_update_layout(ratio);
-  lv_obj_align_to(sep, ratio, ui_language == 1 ? LV_ALIGN_OUT_LEFT_MID : LV_ALIGN_OUT_RIGHT_MID,
-                  ui_language == 1 ? -12 : 12, 2);
+  lv_obj_align_to(sep, ratio, LV_ALIGN_OUT_RIGHT_MID, 12, 2);
   snprintf(buf, sizeof buf, "%.0fml", r.total_water());
   lv_obj_t *vol = text(hdr, buf, &inter_34b, dark);
   lv_obj_update_layout(sep);
-  baseline_align(vol, ui_language == 1 ? LV_ALIGN_BOTTOM_RIGHT : LV_ALIGN_BOTTOM_LEFT,
-                 ui_language == 1 ? lv_obj_get_x(sep) - 14 : lv_obj_get_x(sep) + 14, 22);
+  baseline_align(vol, LV_ALIGN_BOTTOM_LEFT, lv_obj_get_x(sep) + 14, 22);
 
   // ---- stats (Dose / Grind / RPM; live readings while brewing) ----
-  lv_obj_t *st = box(scr_detail, detail_left_x(), D_STATS_Y, D_LEFT_W, D_STATS_H, 0x2C2C2E, R_SM);
+  lv_obj_t *st = box(scr_detail, M, D_STATS_Y, D_LEFT_W, D_STATS_H, 0x2C2C2E, R_SM);
   lv_obj_set_style_border_color(st, hex(0x3A3A3C), 0);
   lv_obj_set_style_border_width(st, 1, 0);
   for (int i = 0; i < 3; ++i) {
@@ -1745,14 +1710,14 @@ void build_detail() {
   }
 
   // ---- START pill + stop circle ----
-  d_start = box(scr_detail, detail_left_x(), D_BTN_Y, D_LEFT_W, D_BTN_H, bg, D_BTN_H / 2);
+  d_start = box(scr_detail, M, D_BTN_Y, D_LEFT_W, D_BTN_H, bg, D_BTN_H / 2);
   d_start_icon = text(d_start, LV_SYMBOL_PLAY, &lv_font_montserrat_28, hex(BG_MOD));
   lv_obj_align(d_start_icon, LV_ALIGN_TOP_MID, 0, 16);
   d_start_lbl = text(d_start, "START", &inter_20b, hex(BG_MOD));
   baseline_align(d_start_lbl, LV_ALIGN_BOTTOM_MID, 0, 18);
   on_click(d_start, on_start);
   pressable(d_start);
-  d_stop = box(scr_detail, detail_left_x() + D_LEFT_W - D_BTN_H, D_BTN_Y, D_BTN_H, D_BTN_H, BG_MOD, LV_RADIUS_CIRCLE);
+  d_stop = box(scr_detail, M + D_LEFT_W - D_BTN_H, D_BTN_Y, D_BTN_H, D_BTN_H, BG_MOD, LV_RADIUS_CIRCLE);
   lv_obj_set_style_border_color(d_stop, hex(bg), 0);
   lv_obj_set_style_border_width(d_stop, 4, 0);
   lv_obj_center(text(d_stop, LV_SYMBOL_STOP, &lv_font_montserrat_28, hex(bg)));
@@ -1761,13 +1726,13 @@ void build_detail() {
 
   // ---- pours chart ----
   lv_obj_t *pt = text(scr_detail, "Pours", &inter_26b, hex(TEXT));
-  lv_obj_set_pos(pt, detail_right_x(), D_TOP - 4);
+  lv_obj_set_pos(pt, D_RIGHT_X, D_TOP - 4);
   const int ch_y = D_TOP + 44, ch_h = H - M - ch_y;
-  lv_obj_t *chart = group(scr_detail, detail_right_x(), ch_y, detail_right_w(), ch_h);
+  lv_obj_t *chart = group(scr_detail, D_RIGHT_X, ch_y, D_RIGHT_W, ch_h);
   double maxv = 1;
   for (int i = 0; i < r.n_pours; ++i) maxv = fmax(maxv, r.pours[i].volume_ml);
   d_ncols = r.n_pours;
-  const int gap = 6, cw = (detail_right_w() - gap * (r.n_pours - 1)) / r.n_pours;
+  const int gap = 6, cw = (D_RIGHT_W - gap * (r.n_pours - 1)) / r.n_pours;
   const int base = ch_h - 104, bar_max = base - 40;  // room for the value label above
   const bool narrow = cw < 70;
   double cum = 0;
@@ -1893,7 +1858,6 @@ void refresh_detail() {
   set_text(d_start_lbl, label);
   set_text(d_start_icon, icon);
   lv_obj_set_width(d_start, brewing ? D_LEFT_W - D_BTN_H - G : D_LEFT_W);
-  lv_obj_set_pos(d_start, detail_left_x(), D_BTN_Y);
   show(d_stop, brewing);
   const bool usable = link == LinkState::Connected && !other_busy;
   set_opa(d_start, usable ? LV_OPA_COVER : LV_OPA_50);
@@ -1938,7 +1902,7 @@ ValueCard *gr_size_card;
 
 void place_grind_use() {
   set_text(gr_use, grind_use(g_size));
-  baseline_next_to(gr_use, gr_size_card->value, false, 20);
+  baseline_next_to(gr_use, gr_size_card->value, true, 20);
 }
 
 void grinder_back(lv_event_t *) {
@@ -2455,19 +2419,14 @@ void build_editor() {
   });
 
   // ---- left column: name, cup, dose / grind / rpm
-  const int lw = 352, top = 96;
-  const int lx = ui_language == 1 ? W - M - lw : M;
+  const int lx = M, lw = 352, top = 96;
   lv_obj_t *nm = box(scr_edit, lx, top, lw, 52, 0x1C1C1E, R_SM);
   ed_name = text(nm, "", &inter_20b, hex(TEXT));
   lv_label_set_long_mode(ed_name, LV_LABEL_LONG_DOT);
   lv_obj_set_width(ed_name, lw - 60);
-  lv_obj_align(ed_name, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID,
-               ui_language == 1 ? -52 : 16, 0);
-  lv_obj_set_style_base_dir(ed_name, ui_language == 1 ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
-  lv_obj_set_style_text_align(ed_name, ui_language == 1 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+  lv_obj_align(ed_name, LV_ALIGN_LEFT_MID, 16, 0);
   lv_obj_t *pen = text(nm, LV_SYMBOL_EDIT, &lv_font_montserrat_16, hex(MUTED));
-  lv_obj_align(pen, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
-               ui_language == 1 ? 16 : -16, 0);
+  lv_obj_align(pen, LV_ALIGN_RIGHT_MID, -16, 0);
   pressable(nm);
   on_click(nm, [](lv_event_t *) {
     open_text_entry("Recipe name", ed.r.name, "Name", false, "Done", scr_edit, [](const char *t) {
@@ -2496,8 +2455,7 @@ void build_editor() {
   stepper(scr_edit, lx, sy + 2 * (sh + 8), lw, sh, "RPM", F_RPM);
 
   // ---- right column: pours
-  const int rw = W - 2 * M - lw - 24;
-  const int rx = ui_language == 1 ? M : lx + lw + 24;
+  const int rx = lx + lw + 24, rw = W - M - rx;
   ed_chips = group(scr_edit, rx, top, rw, 40);
   const int hw = (rw - 8) / 2, py = top + 48;
   stepper(scr_edit, rx, py, hw, sh, "Volume", F_VOL);
@@ -2510,11 +2468,9 @@ void build_editor() {
   for (int i = 0; i < 3; ++i) {
     ed_pat_btn[i] = box(scr_edit, rx + i * (pw + 6), pyy, pw, 44, 0x1C1C1E, 12);
     lv_obj_t *ic = pattern_icon(ed_pat_btn[i], order[i], 20, hex(0xDDDDDD));
-    lv_obj_align(ic, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID,
-                 ui_language == 1 ? -10 : 10, 0);
+    lv_obj_align(ic, LV_ALIGN_LEFT_MID, 10, 0);
     lv_obj_t *l = text(ed_pat_btn[i], pn[i], &inter_14, hex(MUTED));
-    lv_obj_align(l, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID,
-                 ui_language == 1 ? -36 : 36, 0);
+    lv_obj_align(l, LV_ALIGN_LEFT_MID, 36, 0);
     pressable(ed_pat_btn[i]);
     on_click(ed_pat_btn[i], [](lv_event_t *e) {
       ed.r.pours[ed_pour].pattern = (uint8_t)(intptr_t)lv_event_get_user_data(e);
@@ -2644,7 +2600,7 @@ void build_account() {
     if (net::state() != net::Wifi::Connected) return show_toast("Connect to Wi-Fi first (Settings > Wi-Fi)");
     open_text_entry("Email", cloud::email(), "you@example.com", false, "Next", scr_account, [](const char *t) {
       strlcpy(ac_email, t, sizeof ac_email);
-      open_text_entry("", "", "", true, "Sign in", scr_account, [](const char *pw) {
+      open_text_entry("Password", "", "", true, "Sign in", scr_account, [](const char *pw) {
         cloud::sign_in(ac_email, pw);
         refresh_account();
         load(scr_account, Anim::PopRight);
