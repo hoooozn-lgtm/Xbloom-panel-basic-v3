@@ -372,7 +372,11 @@ void setup() {
   net::begin();  // before the UI: it loads the saved settings the Settings tab shows
   cloud::begin();
   ui::begin();
+#if defined(WIFI_RGB_DIAG_DISABLE_BLE)
+  Serial.println("[wifi-diag] BLE intentionally disabled for Wi-Fi-only isolation");
+#else
   ble_link::begin();
+#endif
   Serial.printf("[mem] internal free %u, largest block %u, PSRAM free %u\n",
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
