@@ -731,7 +731,6 @@ static void favorites_build_step(lv_timer_t *timer) {
     on_click(t, on_recipe_tile);
     pressable(t);
     favorites_build_x += FAV_W + G;
-    ++built;
   }
   if (favorites_build_index >= lib.size()) {
     if (favorites_build_x == 0) {
@@ -836,7 +835,6 @@ static void recipe_list_build_step(lv_timer_t *timer) {
       lv_obj_align(d, LV_ALIGN_RIGHT_MID, -28, 0);
     }
     recipe_list_y += ROW_H + 8;
-    ++built;
   }
   if (recipe_list_index >= lib.size()) {
     if (recipe_list_y == 0) {
