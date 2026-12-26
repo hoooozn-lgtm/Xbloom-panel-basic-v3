@@ -14,8 +14,8 @@ on:
       - fix/rgb-framebuffer-vsync-phase1
       - build/rgb-vsync-on-332
       - rebuild/basic-v3-production
-      - rebuild/basic-v3-production
       - fix/wifi-async-scan-display-load
+      - diag/wifi-radio-only-isolation
   pull_request:
     branches:
       - fix/build308-user-notes
@@ -60,15 +60,15 @@ jobs:
 
       - name: Run Arabic UTF-8 and lam-alef cursor tests
         run: |
-          g++ -std=c++17 -Wall -Wextra -Werror -I include \
-            test_native/text_entry_utf8_unit.cpp \
+          g++ -std=c++17 -Wall -Wextra -Werror -I include \\
+            test_native/text_entry_utf8_unit.cpp \\
             -o /tmp/text-entry-utf8-tests
           /tmp/text-entry-utf8-tests
 
       - name: Run native xBloom protocol tests
         run: |
-          g++ -std=c++17 -Wall -Wextra -Werror -I include \
-            test_native/protocol_unit.cpp src/xbloom_protocol.cpp \
+          g++ -std=c++17 -Wall -Wextra -Werror -I include \\
+            test_native/protocol_unit.cpp src/xbloom_protocol.cpp \\
             -o /tmp/xbloom-protocol-tests
           /tmp/xbloom-protocol-tests
 
@@ -89,14 +89,14 @@ jobs:
           import hashlib
           digest = hashlib.sha256(app.read_bytes()).hexdigest()
           Path(".pio/build/crowpanel-basic-50-v3/firmware.sha256").write_text(
-              f"{digest}  firmware.bin\n", encoding="utf-8")
+              f"{digest}  firmware.bin\\n", encoding="utf-8")
           Path(".pio/build/crowpanel-basic-50-v3/build-info.txt").write_text(
-              "Board: Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)\n"
-              "MCU: ESP32-S3-WROOM-1-N4R8\n"
-              "Flash: 4MB\nPSRAM: 8MB OPI\n"
-              f"Firmware size: {app.stat().st_size} bytes\n"
-              f"Factory partition limit: {app_limit} bytes\n"
-              f"SHA256: {digest}\n", encoding="utf-8")
+              "Board: Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)\\n"
+              "MCU: ESP32-S3-WROOM-1-N4R8\\n"
+              "Flash: 4MB\\nPSRAM: 8MB OPI\\n"
+              f"Firmware size: {app.stat().st_size} bytes\\n"
+              f"Factory partition limit: {app_limit} bytes\\n"
+              f"SHA256: {digest}\\n", encoding="utf-8")
           PY
 
       - name: Upload firmware and build metadata
