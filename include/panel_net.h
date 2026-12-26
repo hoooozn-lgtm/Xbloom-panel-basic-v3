@@ -13,7 +13,7 @@ namespace net {
 
 enum class Wifi : uint8_t { Off, Connecting, Connected, WrongPassword, NotFound };
 
-void begin();                 // load saved settings, join the saved network
+void begin(bool enable_wifi = true);  // load saved settings; optionally start Wi-Fi and its task
 Wifi state();
 const char *ssid();           // network joined / being joined ("" if none)
 const char *ip();             // "" until connected
