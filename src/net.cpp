@@ -261,13 +261,13 @@ void start_scan() {
   }
   if (result >= 0) {
     publish_scan_results(result);
-    Serial.printf("[wifi-scan] completed immediately: %d networks\\n", result);
+    Serial.printf("[wifi-scan] completed immediately: %d networks\n", result);
     return;
   }
   WiFi.scanDelete();
   g_scan_active = false;
   g_scan_running = false;
-  Serial.printf("[wifi-scan] start failed: %d\\n", result);
+  Serial.printf("[wifi-scan] start failed: %d\n", result);
 }
 
 void poll_scan() {
@@ -276,13 +276,13 @@ void poll_scan() {
   if (result == -1) return;  // still running; let the network task service other work
   if (result >= 0) {
     publish_scan_results(result);
-    Serial.printf("[wifi-scan] completed: %d networks\\n", result);
+    Serial.printf("[wifi-scan] completed: %d networks\n", result);
     return;
   }
   WiFi.scanDelete();
   g_scan_active = false;
   g_scan_running = false;
-  Serial.printf("[wifi-scan] failed: %d\\n", result);
+  Serial.printf("[wifi-scan] failed: %d\n", result);
 }
 
 void update_state() {
