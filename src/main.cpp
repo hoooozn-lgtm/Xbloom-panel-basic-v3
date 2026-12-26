@@ -303,7 +303,7 @@ void loop() {
     display_lvgl_max_handler_ms = 0;
     display_max_loop_interval_us = 0;
     display_frame_overrun_count = 0;
-    Serial.printf("[display-diag] target_fps=30 max_loop_interval_us=%u frame_overruns=%u frames_done=%u frames_submitted=%u errors=%u max_submit_ms=%u waits=%u max_wait_ms=%u max_lvgl_ms=%u internal_free=%u internal_largest=%u psram_free=%u\\n",
+    Serial.printf("[display-diag] target_fps=30 max_loop_interval_us=%u frame_overruns=%u frames_done=%u frames_submitted=%u errors=%u max_submit_ms=%u waits=%u max_wait_ms=%u max_lvgl_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
                   max_loop_interval_us, frame_overruns, completed, flushes, errors, max_submit_ms, wait_count, max_wait_ms, max_handler_ms,
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
