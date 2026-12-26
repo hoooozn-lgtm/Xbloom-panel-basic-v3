@@ -2140,7 +2140,21 @@ void assign_uid(PanelRecipe &p) {
 }
 
 void save_lib() {
-  if (!storage::write(LIB_FILE, library::to_cache_json(lib))) Serial.println("[lib] save failed");
+  // Separate JSON serialization from the LittleFS transaction. The previous
+  // cloud-ui timing grouped both operations, so it could not identify which
+  // part caused the sync-time pause.
+  const uint32_t serialize_started_us = micros();
+  const std::string data = library::to_cache_json(lib);
+  const uint32_t serialize_us = micros() - serialize_started_us;
+
+  const uint32_t write_started_us = micros();
+  const bool ok = storage::write(LIB_FILE, data);
+  const uint32_t write_us = micros() - write_started_us;
+  const uint32_t total_us = serialize_us + write_us;
+  Serial.printf("[lib-save] bytes=%u serialize_ms=%u write_ms=%u total_ms=%u ok=%u\\n",
+                (unsigned)data.size(), (unsigned)(serialize_us / 1000),
+                (unsigned)(write_us / 1000), (unsigned)(total_us / 1000), ok ? 1u : 0u);
+  if (!ok) Serial.println("[lib] save failed");
 }
 
 void load_lib() {
