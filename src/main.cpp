@@ -29,6 +29,11 @@ static volatile uint32_t display_flush_max_wait_ms = 0;
 static volatile uint32_t display_flush_error_count = 0;
 static uint32_t display_lvgl_max_handler_ms = 0;
 
+// Test-only loop pacing: cap LVGL service cadence at approximately 30 Hz.
+static constexpr uint32_t DISPLAY_FRAME_PERIOD_US = 33333;
+static uint32_t display_max_loop_interval_us = 0;
+static uint32_t display_frame_overrun_count = 0;
+
 // ISR only notifies the Arduino loop task. LVGL APIs stay out of interrupt context.
 static bool IRAM_ATTR on_frame_buf_complete(
     esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *user_ctx) {
@@ -269,6 +274,14 @@ void setup() {
 }
 
 void loop() {
+  const int64_t loop_started_us = esp_timer_get_time();
+  static int64_t previous_loop_started_us = 0;
+  if (previous_loop_started_us != 0) {
+    const uint32_t interval_us = (uint32_t)(loop_started_us - previous_loop_started_us);
+    if (interval_us > display_max_loop_interval_us) display_max_loop_interval_us = interval_us;
+  }
+  previous_loop_started_us = loop_started_us;
+
   static uint32_t last_display_diag_ms = 0;
   if (millis() - last_display_diag_ms >= 1000) {
     last_display_diag_ms = millis();
@@ -279,6 +292,8 @@ void loop() {
     const uint32_t wait_count = display_flush_wait_count;
     const uint32_t max_wait_ms = display_flush_max_wait_ms;
     const uint32_t max_handler_ms = display_lvgl_max_handler_ms;
+    const uint32_t max_loop_interval_us = display_max_loop_interval_us;
+    const uint32_t frame_overruns = display_frame_overrun_count;
     display_frame_complete_count = 0;
     display_flush_count = 0;
     display_flush_error_count = 0;
@@ -286,12 +301,15 @@ void loop() {
     display_flush_wait_count = 0;
     display_flush_max_wait_ms = 0;
     display_lvgl_max_handler_ms = 0;
-    Serial.printf("[display-diag] frames_done=%u frames_submitted=%u errors=%u max_submit_ms=%u waits=%u max_wait_ms=%u max_lvgl_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
-                  completed, flushes, errors, max_submit_ms, wait_count, max_wait_ms, max_handler_ms,
+    display_max_loop_interval_us = 0;
+    display_frame_overrun_count = 0;
+    Serial.printf("[display-diag] target_fps=30 max_loop_interval_us=%u frame_overruns=%u frames_done=%u frames_submitted=%u errors=%u max_submit_ms=%u waits=%u max_wait_ms=%u max_lvgl_ms=%u internal_free=%u internal_largest=%u psram_free=%u\\n",
+                  max_loop_interval_us, frame_overruns, completed, flushes, errors, max_submit_ms, wait_count, max_wait_ms, max_handler_ms,
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
   }
+
   ui::tick();
   update_screen_power();
   lvgl_task_handle = xTaskGetCurrentTaskHandle();
@@ -299,5 +317,18 @@ void loop() {
   lv_timer_handler();
   const uint32_t lvgl_elapsed_ms = millis() - lvgl_started_ms;
   if (lvgl_elapsed_ms > display_lvgl_max_handler_ms) display_lvgl_max_handler_ms = lvgl_elapsed_ms;
-  delay(2);
+
+  // Pace loop starts to 33.333 ms. If LVGL work overruns, do not add a
+  // compensating delay; count the miss so diagnostics expose the overload.
+  const int64_t elapsed_us = esp_timer_get_time() - loop_started_us;
+  if (elapsed_us >= DISPLAY_FRAME_PERIOD_US) {
+    ++display_frame_overrun_count;
+  } else {
+    const uint32_t remaining_us = DISPLAY_FRAME_PERIOD_US - (uint32_t)elapsed_us;
+    if (remaining_us >= 1000) delay(remaining_us / 1000);
+    const int64_t after_delay_us = esp_timer_get_time() - loop_started_us;
+    if (after_delay_us < DISPLAY_FRAME_PERIOD_US) {
+      delayMicroseconds(DISPLAY_FRAME_PERIOD_US - (uint32_t)after_delay_us);
+    }
+  }
 }
