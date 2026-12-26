@@ -9,7 +9,11 @@
 #include <Arduino.h>
 #include <algorithm>
 #include <utility>
+#include <new>
 #include <lvgl.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/task.h>
 #include <Preferences.h>
 #include <math.h>
 #include <stdio.h>
@@ -716,20 +720,39 @@ void open_scale(lv_event_t *) {
 
 const int FAV_W = 160, FAV_H = 100;
 
-void build_favorites() {
-  lv_obj_clean(fav_row);
-  int x = 0;
-  for (size_t i = 0; i < lib.size(); ++i) {
-    if (!lib[i].favorite) continue;
-    lv_obj_t *t = recipe_tile(fav_row, x, 0, FAV_W, FAV_H, lib[i], true);
+// Favorites use bounded LVGL construction to keep refreshes responsive.
+static lv_timer_t *favorites_build_timer = nullptr;
+static size_t favorites_build_index = 0;
+static int favorites_build_x = 0;
+static void favorites_build_step(lv_timer_t *timer) {
+  int built = 0;
+  while (favorites_build_index < lib.size() && built < 3) {
+    const PanelRecipe &p = lib[favorites_build_index++];
+    if (!p.favorite) continue;
+    lv_obj_t *t = recipe_tile(fav_row, favorites_build_x, 0, FAV_W, FAV_H, p, true);
     on_click(t, on_recipe_tile);
     pressable(t);
-    x += FAV_W + G;
+    favorites_build_x += FAV_W + G;
+    ++built;
   }
-  if (x == 0) {
-    lv_obj_t *e = text(fav_row, "No favorites yet", &inter_20, hex(0xBDB4AC));
-    lv_obj_align(e, LV_ALIGN_LEFT_MID, 0, 0);
+  if (favorites_build_index >= lib.size()) {
+    if (favorites_build_x == 0) {
+      lv_obj_t *e = text(fav_row, "No favorites yet", &inter_20, hex(0xBDB4AC));
+      lv_obj_align(e, LV_ALIGN_LEFT_MID, 0, 0);
+    }
+    favorites_build_timer = nullptr;
+    lv_timer_del(timer);
   }
+}
+void build_favorites() {
+  if (favorites_build_timer) {
+    lv_timer_del(favorites_build_timer);
+    favorites_build_timer = nullptr;
+  }
+  lv_obj_clean(fav_row);
+  favorites_build_index = 0;
+  favorites_build_x = 0;
+  favorites_build_timer = lv_timer_create(favorites_build_step, 20, nullptr);
 }
 
 void build_home_page(lv_obj_t *page) {
@@ -783,38 +806,61 @@ void build_home_page(lv_obj_t *page) {
 // ============================================================================
 const int ROW_H = 88, TILE = 72;
 
-void build_recipe_list() {
-  lv_obj_clean(rec_list);
-  int y = 0;
-  for (size_t i = 0; i < lib.size(); ++i) {
-    if (seg_of(lib[i]) != seg) continue;
-    lv_obj_t *row = group(rec_list, 0, y, W - 2 * M, ROW_H);
-    lv_obj_set_user_data(row, (void *)(uintptr_t)lib[i].uid);
+// Build the recipe list in small LVGL batches. Creating every row in one
+// callback monopolized the UI loop during account sync and large library refreshes.
+static lv_timer_t *recipe_list_timer = nullptr;
+static size_t recipe_list_index = 0;
+static int recipe_list_y = 0;
+
+static void recipe_list_build_step(lv_timer_t *timer) {
+  int built = 0;
+  while (recipe_list_index < lib.size() && built < 2) {
+    const PanelRecipe &p = lib[recipe_list_index++];
+    if (seg_of(p) != seg) continue;
+    lv_obj_t *row = group(rec_list, 0, recipe_list_y, W - 2 * M, ROW_H);
+    lv_obj_set_user_data(row, (void *)(uintptr_t)p.uid);
     on_click(row, on_recipe_tile);
     pressable(row);
-    recipe_tile(row, 0, (ROW_H - TILE) / 2, TILE, TILE, lib[i], false);
-    lv_obj_t *n = text(row, lib[i].r.name, &inter_20b, hex(TEXT));
+    recipe_tile(row, 0, (ROW_H - TILE) / 2, TILE, TILE, p, false);
+    lv_obj_t *n = text(row, p.r.name, &inter_20b, hex(TEXT));
     lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
     lv_obj_set_width(n, W - 2 * M - TILE - 80);
     lv_obj_set_pos(n, TILE + 20, 18);
     char buf[64];
-    recipe_line(lib[i].r, buf, sizeof buf);
+    recipe_line(p.r, buf, sizeof buf);
     lv_obj_t *s = text(row, buf, &inter_16, hex(MUTED));
     lv_obj_set_pos(s, TILE + 20, 48);
     lv_obj_t *chev = text(row, LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
     lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -4, 0);
-    if (lib[i].dirty && lib[i].kind != KIND_SEED && cloud::state() == cloud::Acct::SignedIn) {
+    if (p.dirty && p.kind != KIND_SEED && cloud::state() == cloud::Acct::SignedIn) {
       lv_obj_t *d = text(row, "Not saved to account", &inter_14, hex(0xE0A458));
       lv_obj_align(d, LV_ALIGN_RIGHT_MID, -28, 0);
     }
-    y += ROW_H + 8;
+    recipe_list_y += ROW_H + 8;
+    ++built;
   }
-  if (y == 0) {
-    lv_obj_t *e = text(rec_list, seg == 1 ? "Recipes saved from share links appear here." :
-                                 seg == 0 ? "Sign in under Settings to bring in your recipes." : "",
-                       &inter_20, hex(MUTED));
-    lv_obj_set_pos(e, 4, 16);
+
+  if (recipe_list_index >= lib.size()) {
+    if (recipe_list_y == 0) {
+      lv_obj_t *e = text(rec_list, seg == 1 ? "Recipes saved from share links appear here." :
+                                   seg == 0 ? "Sign in under Settings to bring in your recipes." : "",
+                         &inter_20, hex(MUTED));
+      lv_obj_set_pos(e, 4, 16);
+    }
+    recipe_list_timer = nullptr;
+    lv_timer_del(timer);
   }
+}
+
+void build_recipe_list() {
+  if (recipe_list_timer) {
+    lv_timer_del(recipe_list_timer);
+    recipe_list_timer = nullptr;
+  }
+  lv_obj_clean(rec_list);
+  recipe_list_index = 0;
+  recipe_list_y = 0;
+  recipe_list_timer = lv_timer_create(recipe_list_build_step, 20, nullptr);
 }
 
 void set_seg(int s) {
@@ -2090,8 +2136,35 @@ void assign_uid(PanelRecipe &p) {
   else if (p.uid >= next_uid) next_uid = p.uid + 1;
 }
 
+// Persist immutable snapshots away from the LVGL loop. A one-slot queue
+// coalesces rapid changes so the newest complete library is always written.
+static QueueHandle_t library_save_queue = nullptr;
+static void library_save_task(void *) {
+  std::vector<PanelRecipe> *snapshot = nullptr;
+  for (;;) {
+    if (xQueueReceive(library_save_queue, &snapshot, portMAX_DELAY) != pdTRUE || !snapshot) continue;
+    const std::string json = library::to_cache_json(*snapshot);
+    const bool ok = storage::write(LIB_FILE, json);
+    delete snapshot;
+    if (!ok) Serial.println("[lib] save failed");
+  }
+}
 void save_lib() {
-  if (!storage::write(LIB_FILE, library::to_cache_json(lib))) Serial.println("[lib] save failed");
+  if (!library_save_queue) {
+    if (!storage::write(LIB_FILE, library::to_cache_json(lib))) Serial.println("[lib] save failed");
+    return;
+  }
+  std::vector<PanelRecipe> *snapshot = new (std::nothrow) std::vector<PanelRecipe>(lib);
+  if (!snapshot) {
+    Serial.println("[lib] save snapshot allocation failed");
+    return;
+  }
+  std::vector<PanelRecipe> *stale = nullptr;
+  if (xQueueReceive(library_save_queue, &stale, 0) == pdTRUE) delete stale;
+  if (xQueueSend(library_save_queue, &snapshot, 0) != pdTRUE) {
+    delete snapshot;
+    Serial.println("[lib] save queue unavailable");
+  }
 }
 
 void load_lib() {
@@ -2838,6 +2911,13 @@ void set_label_text(void *label, const char *text) { set_text((lv_obj_t *)label,
 
 void begin() {
   storage::begin();
+  library_save_queue = xQueueCreate(1, sizeof(std::vector<PanelRecipe> *));
+  if (library_save_queue &&
+      xTaskCreatePinnedToCore(library_save_task, "lib-save", 6144, nullptr, 1, nullptr, 0) != pdPASS) {
+    vQueueDelete(library_save_queue);
+    library_save_queue = nullptr;
+    Serial.println("[lib] background save task unavailable; using synchronous saves");
+  }
   load_language();
   load_lib();
   build_home_screen();
