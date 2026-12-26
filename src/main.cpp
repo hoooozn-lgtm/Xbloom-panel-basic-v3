@@ -244,9 +244,11 @@ void setup() {
   bring_up_display();
   net::begin();  // before the UI: it loads the saved settings the Settings tab shows
   cloud::begin();
-#if DISPLAY_DIAG_MODE != 1
+#if DISPLAY_DIAG_MODE == 2 || DISPLAY_DIAG_MODE == 3
+  // Both UI test modes build the complete production UI. Static mode freezes
+  // application updates only; it must not skip UI initialization.
   ui::begin();
-#else
+#elif DISPLAY_DIAG_MODE == 1
   lv_obj_t *blank = lv_obj_create(nullptr);
   lv_obj_remove_style_all(blank);
   lv_obj_set_size(blank, LCD_H_RES, LCD_V_RES);
@@ -280,8 +282,12 @@ static void diag_log() {
 void loop() {
   const uint64_t work_start_us = esp_timer_get_time();
 #if DISPLAY_DIAG_MODE == 3
+  // Live mode runs normal application/network-driven UI updates.
   ui::tick();
   update_screen_power();
+#elif DISPLAY_DIAG_MODE == 2
+  // Static mode keeps LVGL's timers, input/display pipeline and the UI created
+  // in setup(), but does not apply live application-state updates.
 #endif
   lv_timer_handler();
   diag_loop_work_us += esp_timer_get_time() - work_start_us;
