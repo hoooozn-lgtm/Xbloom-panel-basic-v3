@@ -409,7 +409,7 @@ static const char *ble_state_name(LinkState s) {
 
 void setup() {
   Serial.begin(115200);
-  Serial.printf("\\nxBloom Panel %s starting\\n", FW_VERSION);
+  Serial.printf("\nxBloom Panel %s starting\n", FW_VERSION);
   bring_up_power_and_touch();
   bring_up_display();
 
@@ -424,13 +424,13 @@ void setup() {
   ui::begin();
   if (diagnostic_ble_enabled) ble_link::begin();
 
-  Serial.printf("[diag] PHASE=%c WIFI=%s BLE=%s CLOUD=OFF GPIO2=HIGH PCLK=15MHz CLK=PLL160M\\n",
+  Serial.printf("[diag] PHASE=%c WIFI=%s BLE=%s CLOUD=OFF GPIO2=HIGH PCLK=15MHz CLK=PLL160M\n",
                 diagnostic_stage,
                 diagnostic_wifi_enabled ? "ON" : "OFF",
                 diagnostic_ble_enabled ? "ON" : "OFF");
-  Serial.printf("[diag] service-state WIFI=%s BLE=%s CLOUD=OFF\\n",
+  Serial.printf("[diag] service-state WIFI=%s BLE=%s CLOUD=OFF\n",
                 wifi_state_name(net::state()), ble_state_name(ble_link::state()));
-  Serial.printf("[mem] internal_free=%u internal_largest=%u psram_free=%u\\n",
+  Serial.printf("[mem] internal_free=%u internal_largest=%u psram_free=%u\n",
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
@@ -477,7 +477,7 @@ void loop() {
     display_lvgl_max_handler_ms = 0;
     portEXIT_CRITICAL(&display_completion_mux);
 
-    Serial.printf("[diag] phase=%c wifi_enabled=%u wifi_state=%s ble_enabled=%u ble_state=%s cloud=OFF vsync=%u max_vsync_gap_us=%u late_vsync=%u frame_reusable=%u max_frame_gap_us=%u late_frame_gaps=%u frame_submit=%u submit_errors=%u max_submit_ms=%u flush_waits=%u max_wait_ms=%u wait_overruns_100ms=%u max_overrun_ms=%u max_lvgl_ms=%u flush_fault=%u internal_free=%u internal_largest=%u psram_free=%u\\n",
+    Serial.printf("[diag] phase=%c wifi_enabled=%u wifi_state=%s ble_enabled=%u ble_state=%s cloud=OFF vsync=%u max_vsync_gap_us=%u late_vsync=%u frame_reusable=%u max_frame_gap_us=%u late_frame_gaps=%u frame_submit=%u submit_errors=%u max_submit_ms=%u flush_waits=%u max_wait_ms=%u wait_overruns_100ms=%u max_overrun_ms=%u max_lvgl_ms=%u flush_fault=%u internal_free=%u internal_largest=%u psram_free=%u\n",
                   diagnostic_stage, diagnostic_wifi_enabled ? 1U : 0U, wifi_state_name(net::state()),
                   diagnostic_ble_enabled ? 1U : 0U, ble_state_name(ble_link::state()),
                   vsyncs, max_vsync_interval_us, late_vsyncs, completed, max_frame_interval_us, late_frames,
