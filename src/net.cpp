@@ -19,6 +19,7 @@ const char *TZ_RIYADH = "<+03>-3";  // POSIX TZ: UTC+3, no daylight saving
 Preferences prefs;
 SemaphoreHandle_t mtx = nullptr;
 bool g_ready = false;
+bool g_prefs_loaded = false;
 WebServer server(80);
 
 // shared state (guarded by mtx where it's more than one word)
@@ -310,8 +311,8 @@ void net_task(void *) {
 
 namespace net {
 
-void begin() {
-  if (g_ready) return;
+void begin(bool enable_wifi) {
+  if (g_ready || g_prefs_loaded) return;
   mtx = xSemaphoreCreateMutex();
   if (!mtx) {
     Serial.println("[wifi] mutex allocation failed; networking disabled");
@@ -323,6 +324,7 @@ void begin() {
     mtx = nullptr;
     return;
   }
+  g_prefs_loaded = true;
   g_pref_clock = prefs.getBool("clock", true);
   g_pref_night = prefs.getBool("night", false);
   g_pref_sleep = prefs.getInt("sleep", 3);
@@ -331,12 +333,20 @@ void begin() {
   strlcpy(g_ssid, s.c_str(), sizeof g_ssid);
   strlcpy(g_pass, p.c_str(), sizeof g_pass);
   snprintf(g_host, sizeof g_host, "%s.local", HOST);
+
+  if (!enable_wifi) {
+    g_state = Wifi::Off;
+    Serial.println("[wifi] preferences loaded; radio and network task disabled for this diagnostic phase");
+    return;
+  }
+
   WiFi.onEvent(on_wifi_event);
   if (g_ssid[0]) g_join_req = true;
   else WiFi.mode(WIFI_OFF);
   if (xTaskCreatePinnedToCore(net_task, "net", 8192, nullptr, 2, nullptr, 0) != pdPASS) {
     Serial.println("[wifi] task creation failed; networking disabled");
     prefs.end();
+    g_prefs_loaded = false;
     vSemaphoreDelete(mtx);
     mtx = nullptr;
     g_state = Wifi::Off;
