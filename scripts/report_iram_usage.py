@@ -59,6 +59,11 @@ def main() -> None:
         if size and iram_start <= address < iram_end:
             rows.append((size, address, fields[3]))
 
+    dedicated_rows = [(size, address, name) for size, address, name in rows
+                      if iram_start <= address < diram_i_start]
+    shared_rows = [(size, address, name) for size, address, name in rows
+                   if diram_i_start <= address < iram_end]
+
     lines = [
         "ESP32-S3 IRAM placement report",
         f"ELF: {args.elf}",
@@ -70,18 +75,22 @@ def main() -> None:
         f"Dedicated IRAM window: {dedicated_capacity:,} bytes",
         f"Used in dedicated IRAM window: {dedicated_used:,} bytes",
         f"Remaining in dedicated IRAM window: {max(0, dedicated_capacity - dedicated_used):,} bytes",
-        f"Total linker IRAM segment (includes instruction code placed in shared DIRAM): {total_iram_segment:,} bytes",
+        f"Total linker IRAM segment: {total_iram_segment:,} bytes",
         f"IRAM-segment bytes extending into shared DIRAM: {shared_diram_code:,} bytes",
         "",
         "Interpretation:",
-        "- The PlatformIO 'IRAM' line reports the dedicated IRAM window.",
-        "- IRAM code may continue into the shared DIRAM instruction region.",
-        "- A full dedicated IRAM window is not, by itself, proof that all instruction-capable memory is exhausted.",
-        "- Do not move ISR/IRAM_ATTR functions to flash without checking their call graph and cache-disabled requirements.",
+        "- The PlatformIO IRAM line reports the dedicated IRAM window.",
+        "- Shared DIRAM instruction placement is reported separately below.",
+        "- A full dedicated window does not prove all instruction-capable memory is exhausted.",
+        "- Do not move ISR/IRAM_ATTR functions to flash without checking call graphs and cache-disabled requirements.",
         "",
-        "Largest symbols located in the linker IRAM segment (nm size order):",
+        "Largest symbols in dedicated IRAM (nm size order):",
     ]
-    for size, address, name in sorted(rows, reverse=True)[:40]:
+    for size, address, name in sorted(dedicated_rows, reverse=True)[:40]:
+        lines.append(f"0x{address:08x}  {size:7,} bytes  {name}")
+
+    lines.extend(["", "Largest symbols in shared DIRAM instruction region:"])
+    for size, address, name in sorted(shared_rows, reverse=True)[:40]:
         lines.append(f"0x{address:08x}  {size:7,} bytes  {name}")
 
     report = "\n".join(lines) + "\n"
