@@ -722,9 +722,10 @@ static lv_timer_t *favorites_build_timer = nullptr;
 static size_t favorites_build_index = 0;
 static int favorites_build_x = 0;
 static void favorites_build_step(lv_timer_t *timer) {
-  int built = 0;
-  while (favorites_build_index < lib.size() && built < 3) {
+  int scanned = 0;
+  while (favorites_build_index < lib.size() && scanned < 3) {
     const PanelRecipe &p = lib[favorites_build_index++];
+    ++scanned;
     if (!p.favorite) continue;
     lv_obj_t *t = recipe_tile(fav_row, favorites_build_x, 0, FAV_W, FAV_H, p, true);
     on_click(t, on_recipe_tile);
@@ -810,9 +811,10 @@ static size_t recipe_list_index = 0;
 static int recipe_list_y = 0;
 
 static void recipe_list_build_step(lv_timer_t *timer) {
-  int built = 0;
-  while (recipe_list_index < lib.size() && built < 2) {
+  int scanned = 0;
+  while (recipe_list_index < lib.size() && scanned < 2) {
     const PanelRecipe &p = lib[recipe_list_index++];
+    ++scanned;
     if (seg_of(p) != seg) continue;
     lv_obj_t *row = group(rec_list, 0, recipe_list_y, W - 2 * M, ROW_H);
     lv_obj_set_user_data(row, (void *)(uintptr_t)p.uid);
