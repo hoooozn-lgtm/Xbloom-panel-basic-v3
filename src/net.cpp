@@ -219,26 +219,70 @@ void do_join() {
   WiFi.begin(s, p[0] ? p : nullptr);
 }
 
-void do_scan() {
-  if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
-  g_scan_running = true;
-  int n = WiFi.scanNetworks(false, false);
-  Lock l;
-  g_n_aps = 0;
-  for (int i = 0; i < n && g_n_aps < 24; ++i) {
-    String s = WiFi.SSID(i);
-    if (!s.length()) continue;
-    bool dup = false;
-    for (int k = 0; k < g_n_aps; ++k)
-      if (s == g_aps[k].ssid) { dup = true; break; }
-    if (dup) continue;  // results come strongest first, keep that one
-    strlcpy(g_aps[g_n_aps].ssid, s.c_str(), sizeof g_aps[0].ssid);
-    g_aps[g_n_aps].rssi = (int8_t)WiFi.RSSI(i);
-    g_aps[g_n_aps].secure = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
-    ++g_n_aps;
+// Keep scan work incremental: a synchronous scan monopolizes this task for
+// the full radio scan and delays connection-state, mDNS/NTP and HTTP servicing.
+// The ESP32 Arduino async API lets the task continue its normal 20 ms loop.
+bool g_scan_active = false;
+
+void publish_scan_results(int n) {
+  net::Ap results[24] = {};
+  int count = 0;
+  for (int i = 0; i < n && count < 24; ++i) {
+    String name = WiFi.SSID(i);
+    if (!name.length()) continue;
+    bool duplicate = false;
+    for (int k = 0; k < count; ++k) {
+      if (name == results[k].ssid) { duplicate = true; break; }
+    }
+    if (duplicate) continue;  // results come strongest first; keep that one
+    strlcpy(results[count].ssid, name.c_str(), sizeof results[count].ssid);
+    results[count].rssi = (int8_t)WiFi.RSSI(i);
+    results[count].secure = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
+    ++count;
   }
   WiFi.scanDelete();
+  {
+    Lock l;
+    memcpy(g_aps, results, count * sizeof(net::Ap));
+    g_n_aps = count;
+  }
+  g_scan_active = false;
   g_scan_running = false;
+}
+
+void start_scan() {
+  if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
+  g_scan_running = true;
+  const int result = WiFi.scanNetworks(true, false);  // asynchronous, no hidden SSIDs
+  if (result == -1) {
+    g_scan_active = true;
+    Serial.println("[wifi-scan] started async");
+    return;
+  }
+  if (result >= 0) {
+    publish_scan_results(result);
+    Serial.printf("[wifi-scan] completed immediately: %d networks\\n", result);
+    return;
+  }
+  WiFi.scanDelete();
+  g_scan_active = false;
+  g_scan_running = false;
+  Serial.printf("[wifi-scan] start failed: %d\\n", result);
+}
+
+void poll_scan() {
+  if (!g_scan_active) return;
+  const int result = WiFi.scanComplete();
+  if (result == -1) return;  // still running; let the network task service other work
+  if (result >= 0) {
+    publish_scan_results(result);
+    Serial.printf("[wifi-scan] completed: %d networks\\n", result);
+    return;
+  }
+  WiFi.scanDelete();
+  g_scan_active = false;
+  g_scan_running = false;
+  Serial.printf("[wifi-scan] failed: %d\\n", result);
 }
 
 void update_state() {
@@ -296,10 +340,11 @@ void net_task(void *) {
       g_join_req = false;
       do_join();
     }
-    if (g_scan_req) {
+    if (g_scan_req && !g_scan_active) {
       g_scan_req = false;
-      do_scan();
+      start_scan();
     }
+    poll_scan();
     update_state();
     if (g_server_started) server.handleClient();
     vTaskDelay(pdMS_TO_TICKS(g_upd == net::Upd::Receiving ? 1 : 20));
