@@ -16,6 +16,7 @@ on:
       - rebuild/basic-v3-production
       - fix/wifi-async-scan-display-load
       - diag/wifi-radio-only-isolation
+      - diag/wifi-radio-no-ble
   pull_request:
     branches:
       - fix/build308-user-notes
