@@ -2157,7 +2157,7 @@ void save_task(void *) {
     const uint32_t write_us = micros() - write_started_us;
     const size_t bytes = job.data->size();
     const uint32_t total_us = job.serialize_us + queue_us + write_us;
-    Serial.printf("[lib-save-bg] bytes=%u serialize_ms=%u queue_ms=%u write_ms=%u total_ms=%u ok=%u\\n",
+    Serial.printf("[lib-save-bg] bytes=%u serialize_ms=%u queue_ms=%u write_ms=%u total_ms=%u ok=%u\n",
                   (unsigned)bytes, (unsigned)(job.serialize_us / 1000),
                   (unsigned)(queue_us / 1000), (unsigned)(write_us / 1000),
                   (unsigned)(total_us / 1000), ok ? 1u : 0u);
@@ -2184,7 +2184,7 @@ void save_lib() {
     const uint32_t write_started_us = micros();
     const bool ok = storage::write(LIB_FILE, *snapshot);
     const uint32_t write_us = micros() - write_started_us;
-    Serial.printf("[lib-save-fallback] bytes=%u serialize_ms=%u write_ms=%u ok=%u\\n",
+    Serial.printf("[lib-save-fallback] bytes=%u serialize_ms=%u write_ms=%u ok=%u\n",
                   (unsigned)snapshot->size(), (unsigned)(serialize_us / 1000),
                   (unsigned)(write_us / 1000), ok ? 1u : 0u);
     delete snapshot;
@@ -2307,7 +2307,7 @@ void merge_account(std::vector<PanelRecipe> &account) {
   detail_follow_library();
   const uint32_t rebuild_us = micros() - rebuild_started_us;
   const uint32_t total_us = micros() - merge_started_us;
-  Serial.printf("[cloud-ui] recipes=%u dirty_queued=%u merge_ms=%u push_ms=%u save_ms=%u rebuild_ms=%u total_ms=%u\\n",
+  Serial.printf("[cloud-ui] recipes=%u dirty_queued=%u merge_ms=%u push_ms=%u save_ms=%u rebuild_ms=%u total_ms=%u\n",
                 (unsigned)lib.size(), (unsigned)dirty_queued,
                 (unsigned)(merge_build_us / 1000), (unsigned)(merge_push_us / 1000),
                 (unsigned)(merge_save_us / 1000), (unsigned)(rebuild_us / 1000),
@@ -3030,7 +3030,7 @@ void tick() {
     handle_cloud(ce);
     const uint32_t event_us = micros() - event_started_us;
     if (ce.type == cloud::Ev::Synced || event_us >= 20000) {
-      Serial.printf("[cloud-ui-event] type=%u handle_ms=%u\\n",
+      Serial.printf("[cloud-ui-event] type=%u handle_ms=%u\n",
                     (unsigned)ce.type, (unsigned)(event_us / 1000));
     }
   }
