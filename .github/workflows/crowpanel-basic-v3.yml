@@ -14,6 +14,8 @@ on:
       - fix/rgb-framebuffer-vsync-phase1
       - build/rgb-vsync-on-332
       - rebuild/basic-v3-production
+      - rebuild/basic-v3-production
+      - fix/wifi-async-scan-display-load
   pull_request:
     branches:
       - fix/build308-user-notes
