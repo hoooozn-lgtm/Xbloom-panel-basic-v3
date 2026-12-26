@@ -75,7 +75,7 @@ Hashes below are calculated from the exact UTF-8 file contents. The UI and LVGL 
 
 | File | Base #332 SHA-256 | Prepared SHA-256 | Status |
 |---|---|---|---|
-| `src/main.cpp` | `adbdb448234785cd72873d9a8f307bf65a7be11ed25aea41335e259333ae5b88` | `6c77f70c13c199f06c14a0ac5d5edefdb087ce4873041dd840377e3fd092d918` | Modified: display diagnostics and phase selection |
+| `src/main.cpp` | `adbdb448234785cd72873d9a8f307bf65a7be11ed25aea41335e259333ae5b88` | `46f70ca2f8c0fe69ad4178158e8842f175a5a4aa7e213a7d3b6dc2f50d2f2efa` | Modified: display diagnostics and phase selection |
 | `src/net.cpp` | `87719270a9bb600b95d92dd999ef1c6f975380d6411b2127848f235e52fefa27` | `4a50f804f357d8a27f6813a4fa53db886cf6ebe69ec2ea7c2ea2be040bd07e22` | Modified: load preferences without starting Wi-Fi |
 | `include/panel_net.h` | `5c5581d47f99e5729f733fd8168d318624653d33ee740ce7d89e2701243e33c0` | `41adc3997466ba6517d6789c0a769639654a012cf587835180659b4c5dbea69a` | Modified: optional Wi-Fi startup argument |
 | `platformio.ini` | `ceb677e1d3899d5b78e749ee0b3cbab2641d35420db23139dd94375fd743bb3c` | `5cd4b872cfcd66a63ae7c274e154762b60c87153593e63a301c3ba819aba537f` | Modified: diagnostic firmware version label only |
