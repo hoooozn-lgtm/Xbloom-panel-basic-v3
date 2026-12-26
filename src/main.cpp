@@ -89,10 +89,7 @@ static bool IRAM_ATTR on_frame_buf_complete(
 // confirms that it is safe to reuse. VSYNC is measured separately and is not
 // accepted as a framebuffer-reuse signal.
 static void disp_flush_wait(lv_display_t *disp) {
-  if (!lv_display_flush_is_last(disp)) {
-    lv_display_flush_ready(disp);
-    return;
-  }
+  if (!lv_display_flush_is_last(disp)) return;
 
   const uint32_t started_ms = millis();
   bool overrun_recorded = false;
@@ -108,31 +105,39 @@ static void disp_flush_wait(lv_display_t *disp) {
     submit_failed = display_flush_submit_failed;
     portEXIT_CRITICAL(&display_completion_mux);
 
+    const uint32_t elapsed = millis() - started_ms;
+
     if (submit_failed) {
       portENTER_CRITICAL(&display_completion_mux);
       display_flush_fault_latched = true;
       portEXIT_CRITICAL(&display_completion_mux);
-      Serial.println("[display] submit failed; LVGL source framebuffer retained (flush_ready withheld)");
-      return;
+      if (elapsed - last_wait_notice_ms >= 1000) {
+        last_wait_notice_ms = elapsed;
+        Serial.println("[display] submit failed; flush wait remains held; LVGL source framebuffer is not released");
+      }
+      // Do not return: LVGL 9.1 treats return from this callback as flush completion.
+      vTaskDelay(pdMS_TO_TICKS(20));
+      continue;
     }
 
     if (target_seq != 0 && (int32_t)(completed_seq - target_seq) >= 0) {
-      const uint32_t elapsed = millis() - started_ms;
       portENTER_CRITICAL(&display_completion_mux);
       ++display_flush_wait_count;
       if (elapsed > display_flush_max_wait_ms) display_flush_max_wait_ms = elapsed;
+      if (elapsed > display_flush_wait_overrun_max_ms)
+        display_flush_wait_overrun_max_ms = elapsed;
       display_flush_completion_target = 0;
       portEXIT_CRITICAL(&display_completion_mux);
 
       if (overrun_recorded) {
-        Serial.printf("[display] late framebuffer-reuse callback received after %lu ms; buffer released safely\n",
+        Serial.printf("[display] framebuffer-reuse callback arrived after %lu ms; LVGL wait may now return safely\\n",
                       (unsigned long)elapsed);
       }
-      lv_display_flush_ready(disp);
+      // LVGL 9.1 clears its flushing state when this wait callback returns.
+      // No explicit lv_display_flush_ready() is needed here.
       return;
     }
 
-    const uint32_t elapsed = millis() - started_ms;
     if (!overrun_recorded && elapsed >= 100) {
       overrun_recorded = true;
       portENTER_CRITICAL(&display_completion_mux);
@@ -140,22 +145,27 @@ static void disp_flush_wait(lv_display_t *disp) {
       if (elapsed > display_flush_wait_overrun_max_ms)
         display_flush_wait_overrun_max_ms = elapsed;
       portEXIT_CRITICAL(&display_completion_mux);
-      Serial.printf("[display] framebuffer completion wait exceeded 100 ms; source retained, elapsed=%lu ms\n",
+      Serial.printf("[display] framebuffer completion wait exceeded 100 ms; source remains held, elapsed=%lu ms\\n",
                     (unsigned long)elapsed);
     }
 
+    if (overrun_recorded) {
+      portENTER_CRITICAL(&display_completion_mux);
+      if (elapsed > display_flush_wait_overrun_max_ms)
+        display_flush_wait_overrun_max_ms = elapsed;
+      portEXIT_CRITICAL(&display_completion_mux);
+    }
     if (overrun_recorded && elapsed - last_wait_notice_ms >= 1000) {
       last_wait_notice_ms = elapsed;
-      Serial.printf("[display] still waiting for framebuffer-reuse callback: %lu ms; no flush_ready\n",
+      Serial.printf("[display] still waiting for framebuffer-reuse callback: %lu ms; callback return withheld\\n",
                     (unsigned long)elapsed);
     }
 
     // Wake in short intervals so the diagnostic can report a prolonged wait.
-    // No timeout path releases the source framebuffer.
+    // No timeout path returns from this callback or releases the source buffer.
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(20));
   }
 }
-
 static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
   (void)area;
   const uint32_t started_ms = millis();
