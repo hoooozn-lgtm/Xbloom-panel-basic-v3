@@ -12,6 +12,7 @@ on:
       - experiment/wifi-rgb-isolation
       - experiment/lovyangfx-16mhz-wifi-restored
       - fix/rgb-framebuffer-vsync-phase1
+      - fix/sync-display-responsiveness
   pull_request:
     branches:
       - fix/build308-user-notes
