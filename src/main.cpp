@@ -85,9 +85,10 @@ static bool IRAM_ATTR on_frame_buf_complete(
   return higher_priority_task_woken == pdTRUE;
 }
 
-// LVGL DIRECT mode releases the source framebuffer only after the RGB driver
-// confirms that it is safe to reuse. VSYNC is measured separately and is not
-// accepted as a framebuffer-reuse signal.
+// In bounce-buffer mode, the first frame_buf_complete callback after changing
+// cur_fb_index finishes the previous source frame and switches bb_fb_index to the
+// newly selected frame. A second callback confirms that the newly selected source
+// has itself been copied and is safe for LVGL to reuse. VSYNC is not this signal.
 static void disp_flush_wait(lv_display_t *disp) {
   if (!lv_display_flush_is_last(disp)) return;
 
@@ -193,7 +194,7 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
     return;
   }
   portENTER_CRITICAL(&display_completion_mux);
-  display_flush_completion_target = display_completion_seq + 1;
+  display_flush_completion_target = display_completion_seq + 2;
   display_flush_submit_failed = false;
   portEXIT_CRITICAL(&display_completion_mux);
   const uint32_t elapsed = millis() - started_ms;
