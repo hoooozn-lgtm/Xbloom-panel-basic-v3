@@ -1,0 +1,73 @@
+# Display pipeline diagnostic — phases A/B/C/D
+
+## Purpose
+
+This branch is a diagnostic-only harness for the Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H), ESP32-S3-WROOM-1-N4R8. It isolates the display pipeline from Wi-Fi, BLE, and Cloud without changing the production UI source.
+
+## Frozen starting point
+
+- Base branch: `build/rgb-vsync-on-332`
+- Base commit: `8e3b9a7e9529c01d95837aa1ca03fee155b813db`
+- `src/ui.cpp` is intentionally unchanged from the base branch (Git blob SHA: `07d90a6ee0126ed553ae79361b04d7a9be29a231`).
+- `include/lv_conf.h` and `sdkconfig.defaults` are intentionally unchanged.
+- The UI blob above is the exact file preserved from #332; it is not asserted to be byte-identical to an independently verified Build #330 artifact because no Build #330 file hash was available during preparation.
+
+## Controlled display settings
+
+The display setup is retained from #332:
+- PCLK: 15 MHz
+- Clock source: PLL160M
+- 800×480 RGB565
+- Two full-screen framebuffers in PSRAM
+- Bounce buffer: 10 lines
+- DMA burst size: 64
+- Existing HSYNC/VSYNC porch and polarity values are unchanged
+- `bb_invalidate_cache` remains disabled (not set)
+- GPIO2 backlight is forced HIGH; PWM is not used in this diagnostic branch
+
+No touch pins/calibration, screen timings, RTL/LTR, fonts, translations, keyboard, or UI layout were changed.
+
+## Selecting the four phases
+
+Build and flash this diagnostic firmware once. Open Serial Monitor at 115200 baud. After reset, send one letter:
+
+- `A`: Wi-Fi OFF, BLE OFF, Cloud OFF
+- `B`: Wi-Fi ON, BLE OFF, Cloud OFF
+- `C`: Wi-Fi OFF, BLE ON, Cloud OFF
+- `D`: Wi-Fi ON, BLE ON, Cloud OFF
+
+The same firmware selects the phase at boot. Reboot between phases and send the next letter. Do not move to the next phase until the current Serial log has been saved.
+
+For B and D, Wi-Fi follows the saved network configuration. If no SSID is saved, Wi-Fi will remain disconnected; the Serial service-state line makes that explicit. BLE scans/reconnects automatically in C and D. Cloud is intentionally not started in any phase.
+
+The Wi-Fi initialization change loads saved preferences in A/C but does not create the Wi-Fi task or turn on the radio. This preserves UI preference reads while keeping the radio isolated.
+
+## Framebuffer ownership and wait behavior
+
+- VSYNC and framebuffer-reuse completion are counted independently.
+- `lv_display_flush_ready()` is called for the final DIRECT-mode frame only after the driver's framebuffer-reuse callback confirms completion.
+- If `esp_lcd_panel_draw_bitmap()` fails, the diagnostic latches a fault and deliberately withholds `flush_ready`.
+- If completion takes longer than 100 ms, the wait-overrun counter increments and the source framebuffer remains held. The code continues waiting; it does not release the buffer at the 100 ms threshold. If the completion callback eventually arrives, the buffer is released only then.
+- A permanently missing callback will therefore stall LVGL rather than permit unsafe framebuffer reuse.
+
+## Important measurement limitation
+
+The registered public callback `on_frame_buf_complete` reports that the full framebuffer can be safely reused. It is not a per-DMA-EOF counter. The ESP-IDF RGB driver's internal `bb_eof_count` / `expect_eof_count` are not exposed through this application callback. This branch therefore logs the observable framebuffer-reuse event and VSYNC separately and does not mislabel either as a direct DMA-EOF count. Direct per-EOF instrumentation would require instrumenting the exact pinned ESP-IDF driver source, which is deliberately outside this branch's initial scope.
+
+## Serial fields
+
+Each 5-second interval logs:
+- Phase and enabled/runtime states for Wi-Fi and BLE; Cloud is explicitly OFF
+- VSYNC count, maximum VSYNC gap, late VSYNC count
+- Framebuffer-reuse callback count, maximum gap, late gaps
+- Frame submissions, submission errors, maximum submit time
+- Flush waits, maximum wait, waits exceeding 100 ms, maximum overrun
+- Maximum LVGL handler time
+- Internal free heap, largest internal block, PSRAM free heap
+- Latched flush fault state
+
+`submit_errors=0` is not proof of DMA health. Compare the framebuffer-reuse callback and VSYNC measurements as separate signals.
+
+## Build and test status
+
+This branch was prepared but has not been built, flashed, or tested on hardware. Do not treat source preparation as a successful firmware build or a screen fix.
