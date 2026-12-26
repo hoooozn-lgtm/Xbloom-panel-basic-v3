@@ -117,5 +117,6 @@ jobs:
             .pio/build/crowpanel-basic-50-v3/firmware.sha256
             .pio/build/crowpanel-basic-50-v3/build-info.txt
             .pio/build/crowpanel-basic-50-v3/iram-report.txt
+            .pio/build/crowpanel-basic-50-v3/firmware.map
           if-no-files-found: error
           retention-days: 14
