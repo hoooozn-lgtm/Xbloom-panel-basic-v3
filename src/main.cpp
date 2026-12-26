@@ -10,7 +10,6 @@
 
 #include <esp_heap_caps.h>
 #include <mbedtls/platform.h>
-#include <driver/ledc.h>
 
 #include "ble_link.h"
 #include "cloud.h"
@@ -38,8 +37,14 @@ static uint32_t display_flush_count = 0;
 static uint32_t display_flush_max_submit_ms = 0;
 static uint32_t display_flush_wait_count = 0;
 static uint32_t display_flush_max_wait_ms = 0;
+static uint32_t display_flush_wait_overrun_count = 0;
+static uint32_t display_flush_wait_overrun_max_ms = 0;
 static uint32_t display_flush_error_count = 0;
 static uint32_t display_lvgl_max_handler_ms = 0;
+static bool display_flush_fault_latched = false;
+static char diagnostic_stage = '?';
+static bool diagnostic_wifi_enabled = false;
+static bool diagnostic_ble_enabled = false;
 
 // VSYNC timing is measured separately from framebuffer-reuse completion.
 static bool IRAM_ATTR on_display_vsync(
@@ -82,33 +87,75 @@ static bool IRAM_ATTR on_frame_buf_complete(
   return higher_priority_task_woken == pdTRUE;
 }
 
-// LVGL DIRECT mode waits here until the RGB driver has finished using the old FB.
+// LVGL DIRECT mode releases the source framebuffer only after the RGB driver
+// confirms that it is safe to reuse. VSYNC is measured separately and is not
+// accepted as a framebuffer-reuse signal.
 static void disp_flush_wait(lv_display_t *disp) {
-  if (lv_display_flush_is_last(disp)) {
-    const uint32_t started_ms = millis();
-    for (;;) {
-      uint32_t completed_seq;
-      uint32_t target_seq;
-      bool submit_failed;
-      portENTER_CRITICAL(&display_completion_mux);
-      completed_seq = display_completion_seq;
-      target_seq = display_flush_completion_target;
-      submit_failed = display_flush_submit_failed;
-      portEXIT_CRITICAL(&display_completion_mux);
-      if (submit_failed || (target_seq != 0 && (int32_t)(completed_seq - target_seq) >= 0)) break;
-      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-    }
-    const uint32_t elapsed = millis() - started_ms;
-    portENTER_CRITICAL(&display_completion_mux);
-    ++display_flush_wait_count;
-    if (elapsed > display_flush_max_wait_ms) display_flush_max_wait_ms = elapsed;
-    portEXIT_CRITICAL(&display_completion_mux);
-    portENTER_CRITICAL(&display_completion_mux);
-    display_flush_completion_target = 0;
-    display_flush_submit_failed = false;
-    portEXIT_CRITICAL(&display_completion_mux);
+  if (!lv_display_flush_is_last(disp)) {
+    lv_display_flush_ready(disp);
+    return;
   }
-  lv_display_flush_ready(disp);
+
+  const uint32_t started_ms = millis();
+  bool overrun_recorded = false;
+  uint32_t last_wait_notice_ms = 0;
+
+  for (;;) {
+    uint32_t completed_seq;
+    uint32_t target_seq;
+    bool submit_failed;
+    portENTER_CRITICAL(&display_completion_mux);
+    completed_seq = display_completion_seq;
+    target_seq = display_flush_completion_target;
+    submit_failed = display_flush_submit_failed;
+    portEXIT_CRITICAL(&display_completion_mux);
+
+    if (submit_failed) {
+      portENTER_CRITICAL(&display_completion_mux);
+      display_flush_fault_latched = true;
+      portEXIT_CRITICAL(&display_completion_mux);
+      Serial.println("[display] submit failed; LVGL source framebuffer retained (flush_ready withheld)");
+      return;
+    }
+
+    if (target_seq != 0 && (int32_t)(completed_seq - target_seq) >= 0) {
+      const uint32_t elapsed = millis() - started_ms;
+      portENTER_CRITICAL(&display_completion_mux);
+      ++display_flush_wait_count;
+      if (elapsed > display_flush_max_wait_ms) display_flush_max_wait_ms = elapsed;
+      display_flush_completion_target = 0;
+      portEXIT_CRITICAL(&display_completion_mux);
+
+      if (overrun_recorded) {
+        Serial.printf("[display] late framebuffer-reuse callback received after %lu ms; buffer released safely\n",
+                      (unsigned long)elapsed);
+      }
+      lv_display_flush_ready(disp);
+      return;
+    }
+
+    const uint32_t elapsed = millis() - started_ms;
+    if (!overrun_recorded && elapsed >= 100) {
+      overrun_recorded = true;
+      portENTER_CRITICAL(&display_completion_mux);
+      ++display_flush_wait_overrun_count;
+      if (elapsed > display_flush_wait_overrun_max_ms)
+        display_flush_wait_overrun_max_ms = elapsed;
+      portEXIT_CRITICAL(&display_completion_mux);
+      Serial.printf("[display] framebuffer completion wait exceeded 100 ms; source retained, elapsed=%lu ms\n",
+                    (unsigned long)elapsed);
+    }
+
+    if (overrun_recorded && elapsed - last_wait_notice_ms >= 1000) {
+      last_wait_notice_ms = elapsed;
+      Serial.printf("[display] still waiting for framebuffer-reuse callback: %lu ms; no flush_ready\n",
+                    (unsigned long)elapsed);
+    }
+
+    // Wake in short intervals so the diagnostic can report a prolonged wait.
+    // No timeout path releases the source framebuffer.
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(20));
+  }
 }
 
 static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
@@ -160,9 +207,9 @@ enum class Screen { On, Dim, Clock, Off };
 static Screen screen = Screen::On;
 static bool swallow_touch = false;  // the touch that wakes the screen does nothing else
 
-static void backlight(uint8_t level) {
-  // Basic 5.0 V3.0 drives the backlight directly from active-high GPIO2.
-  ledcWrite(2, level);
+static void backlight(uint8_t) {
+  // Diagnostic-only: hold the active-high backlight on; do not run PWM.
+  digitalWrite(2, HIGH);
 }
 
 static void set_screen(Screen s) {
@@ -242,9 +289,9 @@ static void bring_up_power_and_touch() {
   delay(50);
   touch_init();
 
-  // Active-high backlight PWM on GPIO2; retain the UI's dim/clock/off states.
-  if (!ledcAttach(2, 5000, 8)) Serial.println("[board] GPIO2 LEDC attach failed");
-  backlight(BL_ON);
+  // Diagnostic-only: constant HIGH isolates backlight PWM from image tearing.
+  pinMode(2, OUTPUT);
+  digitalWrite(2, HIGH);
 }
 
 static void bring_up_display() {
@@ -323,30 +370,81 @@ static void *tls_calloc(size_t n, size_t size) {
 }
 static void tls_free(void *p) { heap_caps_free(p); }
 
+static char wait_for_diagnostic_stage() {
+  Serial.println("[diag] Send one phase letter in Serial Monitor: A, B, C, or D.");
+  Serial.println("[diag] A=offline, B=Wi-Fi only, C=BLE only, D=Wi-Fi+BLE. Reboot between phases.");
+  uint32_t last_prompt_ms = millis();
+  for (;;) {
+    while (Serial.available() > 0) {
+      char c = (char)Serial.read();
+      if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+      if (c == 'A' || c == 'B' || c == 'C' || c == 'D') return c;
+    }
+    if (millis() - last_prompt_ms >= 5000) {
+      Serial.println("[diag] Waiting for phase A/B/C/D...");
+      last_prompt_ms = millis();
+    }
+    delay(10);
+  }
+}
+
+static const char *wifi_state_name(net::Wifi s) {
+  switch (s) {
+    case net::Wifi::Connecting: return "CONNECTING";
+    case net::Wifi::Connected: return "CONNECTED";
+    case net::Wifi::WrongPassword: return "WRONG_PASSWORD";
+    case net::Wifi::NotFound: return "NOT_FOUND";
+    default: return "OFF";
+  }
+}
+
+static const char *ble_state_name(LinkState s) {
+  switch (s) {
+    case LinkState::Scanning: return "SCANNING";
+    case LinkState::Connecting: return "CONNECTING";
+    case LinkState::Connected: return "CONNECTED";
+    default: return "IDLE";
+  }
+}
+
 void setup() {
-  mbedtls_platform_set_calloc_free(tls_calloc, tls_free);  // before anything opens a TLS connection
   Serial.begin(115200);
-  Serial.printf("\nxBloom Panel %s starting\n", FW_VERSION);
+  Serial.printf("\\nxBloom Panel %s starting\\n", FW_VERSION);
   bring_up_power_and_touch();
   bring_up_display();
-  net::begin();  // before the UI: it loads the saved settings the Settings tab shows
-  cloud::begin();
+
+  diagnostic_stage = wait_for_diagnostic_stage();
+  diagnostic_wifi_enabled = diagnostic_stage == 'B' || diagnostic_stage == 'D';
+  diagnostic_ble_enabled = diagnostic_stage == 'C' || diagnostic_stage == 'D';
+
+  // Load saved panel preferences in every phase. In A/C, the Wi-Fi radio and
+  // network task remain disabled; B/D start the normal saved-network flow.
+  net::begin(diagnostic_wifi_enabled);
+  // Cloud is intentionally not started in any phase.
   ui::begin();
-  ble_link::begin();
-  Serial.printf("[mem] internal free %u, largest block %u, PSRAM free %u\n",
+  if (diagnostic_ble_enabled) ble_link::begin();
+
+  Serial.printf("[diag] PHASE=%c WIFI=%s BLE=%s CLOUD=OFF GPIO2=HIGH PCLK=15MHz CLK=PLL160M\\n",
+                diagnostic_stage,
+                diagnostic_wifi_enabled ? "ON" : "OFF",
+                diagnostic_ble_enabled ? "ON" : "OFF");
+  Serial.printf("[diag] service-state WIFI=%s BLE=%s CLOUD=OFF\\n",
+                wifi_state_name(net::state()), ble_state_name(ble_link::state()));
+  Serial.printf("[mem] internal_free=%u internal_largest=%u psram_free=%u\\n",
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-  Serial.println("ready");
+  Serial.println("[diag] ready; keep this phase running and save its Serial log before rebooting.");
 }
 
 void loop() {
-  static uint32_t last_display_diag_ms = 0;
-  if (millis() - last_display_diag_ms >= 1000) {
-    last_display_diag_ms = millis();
+  static uint32_t last_diag_ms = 0;
+  const uint32_t now_ms = millis();
+  if (now_ms - last_diag_ms >= 5000) {
+    last_diag_ms = now_ms;
     uint32_t completed, vsyncs, max_vsync_interval_us, late_vsyncs;
     uint32_t max_frame_interval_us, late_frames, flushes, errors;
-    uint32_t max_submit_ms, wait_count, max_wait_ms, max_handler_ms;
+    uint32_t max_submit_ms, wait_count, max_wait_ms, wait_overruns, max_overrun_ms, max_handler_ms;
     portENTER_CRITICAL(&display_completion_mux);
     completed = display_frame_complete_count;
     vsyncs = display_vsync_count;
@@ -359,6 +457,8 @@ void loop() {
     max_submit_ms = display_flush_max_submit_ms;
     wait_count = display_flush_wait_count;
     max_wait_ms = display_flush_max_wait_ms;
+    wait_overruns = display_flush_wait_overrun_count;
+    max_overrun_ms = display_flush_wait_overrun_max_ms;
     max_handler_ms = display_lvgl_max_handler_ms;
     display_frame_complete_count = 0;
     display_vsync_count = 0;
@@ -371,16 +471,23 @@ void loop() {
     display_flush_max_submit_ms = 0;
     display_flush_wait_count = 0;
     display_flush_max_wait_ms = 0;
+    display_flush_wait_overrun_count = 0;
+    display_flush_wait_overrun_max_ms = 0;
     display_lvgl_max_handler_ms = 0;
     portEXIT_CRITICAL(&display_completion_mux);
-    Serial.printf("[display-diag] vsync=%u max_vsync_gap_us=%u late_vsync=%u fb_reusable=%u max_fb_gap_us=%u late_fb_gaps=%u frames_submitted=%u errors=%u max_submit_ms=%u waits=%u max_wait_ms=%u max_lvgl_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
-                  vsyncs, max_vsync_interval_us, late_vsyncs, completed, max_frame_interval_us, late_frames, flushes, errors, max_submit_ms, wait_count, max_wait_ms, max_handler_ms,
+
+    Serial.printf("[diag] phase=%c wifi_enabled=%u wifi_state=%s ble_enabled=%u ble_state=%s cloud=OFF vsync=%u max_vsync_gap_us=%u late_vsync=%u frame_reusable=%u max_frame_gap_us=%u late_frame_gaps=%u frame_submit=%u submit_errors=%u max_submit_ms=%u flush_waits=%u max_wait_ms=%u wait_overruns_100ms=%u max_overrun_ms=%u max_lvgl_ms=%u flush_fault=%u internal_free=%u internal_largest=%u psram_free=%u\\n",
+                  diagnostic_stage, diagnostic_wifi_enabled ? 1U : 0U, wifi_state_name(net::state()),
+                  diagnostic_ble_enabled ? 1U : 0U, ble_state_name(ble_link::state()),
+                  vsyncs, max_vsync_interval_us, late_vsyncs, completed, max_frame_interval_us, late_frames,
+                  flushes, errors, max_submit_ms, wait_count, max_wait_ms, wait_overruns, max_overrun_ms,
+                  max_handler_ms, display_flush_fault_latched ? 1U : 0U,
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
   }
+
   ui::tick();
-  update_screen_power();
   lvgl_task_handle = xTaskGetCurrentTaskHandle();
   const uint32_t lvgl_started_ms = millis();
   lv_timer_handler();
