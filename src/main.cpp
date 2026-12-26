@@ -460,6 +460,7 @@ void loop() {
     wait_overruns = display_flush_wait_overrun_count;
     max_overrun_ms = display_flush_wait_overrun_max_ms;
     max_handler_ms = display_lvgl_max_handler_ms;
+    const uint32_t flush_fault = display_flush_fault_latched ? 1U : 0U;
     display_frame_complete_count = 0;
     display_vsync_count = 0;
     display_vsync_max_interval_us = 0;
@@ -481,7 +482,7 @@ void loop() {
                   diagnostic_ble_enabled ? 1U : 0U, ble_state_name(ble_link::state()),
                   vsyncs, max_vsync_interval_us, late_vsyncs, completed, max_frame_interval_us, late_frames,
                   flushes, errors, max_submit_ms, wait_count, max_wait_ms, wait_overruns, max_overrun_ms,
-                  max_handler_ms, display_flush_fault_latched ? 1U : 0U,
+                  max_handler_ms, flush_fault,
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
