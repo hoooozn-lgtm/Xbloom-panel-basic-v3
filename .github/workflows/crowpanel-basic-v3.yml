@@ -13,6 +13,7 @@ on:
       - experiment/lovyangfx-16mhz-wifi-restored
       - fix/rgb-framebuffer-vsync-phase1
       - fix/sync-display-responsiveness
+      - diagnostic/rgb-clock-vsync-phase1
   pull_request:
     branches:
       - fix/build308-user-notes
@@ -182,4 +183,4 @@ jobs:
             .pio/build/crowpanel-basic-50-v3/effective-sdkconfig.txt
             .pio/build/crowpanel-basic-50-v3/build-info.txt
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
