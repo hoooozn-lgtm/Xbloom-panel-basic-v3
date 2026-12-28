@@ -54,6 +54,66 @@ jobs:
       - name: Build CrowPanel Basic 5.0 V3.0
         run: pio run -e crowpanel-basic-50-v3
 
+      - name: Verify effective ESP-IDF cache-line configuration
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+
+          build_dir = Path(".pio/build/crowpanel-basic-50-v3")
+          candidates = sorted(p for p in build_dir.rglob("sdkconfig") if p.is_file())
+          root_sdkconfig = Path("sdkconfig")
+          if root_sdkconfig.is_file():
+              candidates.append(root_sdkconfig)
+          # A defaults file is not proof of the configuration used by the compiler.
+          candidates = [p for p in candidates if p.name == "sdkconfig"]
+          if len(candidates) != 1:
+              raise SystemExit(
+                  "Expected exactly one generated sdkconfig; found: "
+                  + ", ".join(str(p) for p in candidates)
+              )
+
+          config_path = candidates[0]
+          config_text = config_path.read_text(encoding="utf-8")
+          active = {}
+          for raw in config_text.splitlines():
+              line = raw.strip()
+              if not line or line.startswith("#") or "=" not in line:
+                  continue
+              key, value = line.split("=", 1)
+              active[key] = value
+
+          expected = {
+              "CONFIG_ESP32S3_DATA_CACHE_LINE_64B": "y",
+              "CONFIG_ESP32S3_DATA_CACHE_LINE_SIZE": "64",
+          }
+          for key, value in expected.items():
+              actual = active.get(key)
+              if actual != value:
+                  raise SystemExit(
+                      f"Effective sdkconfig mismatch: {key}={actual!r}; expected {value!r}"
+                  )
+          for key in (
+              "CONFIG_ESP32S3_DATA_CACHE_LINE_16B",
+              "CONFIG_ESP32S3_DATA_CACHE_LINE_32B",
+          ):
+              if key in active and active[key] == "y":
+                  raise SystemExit(f"Conflicting cache-line option enabled: {key}=y")
+
+          digest = hashlib.sha256(config_text.encode("utf-8")).hexdigest()
+          print(f"Verified generated sdkconfig: {config_path}")
+          print("CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y")
+          print("CONFIG_ESP32S3_DATA_CACHE_LINE_SIZE=64")
+          print(f"sdkconfig SHA256: {digest}")
+          (build_dir / "effective-sdkconfig.txt").write_text(
+              f"Source: {config_path}\n"
+              "CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y\n"
+              "CONFIG_ESP32S3_DATA_CACHE_LINE_SIZE=64\n"
+              f"SHA256: {digest}\n",
+              encoding="utf-8",
+          )
+          PY
+
       - name: Run Arabic UTF-8 and lam-alef cursor tests
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -I include \
