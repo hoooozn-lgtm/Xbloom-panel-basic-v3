@@ -1029,7 +1029,7 @@ void build_settings_page(lv_obj_t *page) {
   lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_set_style_pad_all(page, 0, LV_PART_MAIN);
 
-  lv_obj_t *content = box(page, 0, 0, W, 500, BG, 0);
+  lv_obj_t *content = box(page, 0, 0, W, 560, BG, 0);
   lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_t *t = text(content, "Settings", &inter_34b, hex(TEXT));
   lv_obj_set_pos(t, M, SB + 2);
