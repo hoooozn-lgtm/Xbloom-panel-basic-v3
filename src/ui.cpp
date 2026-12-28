@@ -1019,17 +1019,25 @@ void open_update(lv_event_t * = nullptr);
 void back_to_settings(lv_event_t *) { load(scr_home, Anim::PopRight); }
 
 void build_settings_page(lv_obj_t *page) {
-  // The viewport stays fixed above the tab bar. A deliberately taller inner
-  // content object gives LVGL a real scroll extent so ABOUT remains reachable.
-  lv_obj_add_flag(page, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(page, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
-  lv_obj_set_scroll_snap_y(page, LV_SCROLL_SNAP_NONE);
-  lv_obj_add_flag(page, LV_OBJ_FLAG_SCROLL_ELASTIC | LV_OBJ_FLAG_SCROLL_MOMENTUM);
-  lv_obj_set_scrollbar_mode(page, LV_SCROLLBAR_MODE_AUTO);
-  lv_obj_set_style_pad_all(page, 0, LV_PART_MAIN);
+  // Keep the settings page fixed; give its content a dedicated vertical
+  // scroll viewport that ends above the persistent bottom tab bar.
+  lv_obj_remove_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *scroll_area = lv_obj_create(page);
+  lv_obj_remove_style_all(scroll_area);
+  lv_obj_set_pos(scroll_area, 0, 0);
+  lv_obj_set_size(scroll_area, W, H - TABBAR_H);
+  lv_obj_set_style_bg_color(scroll_area, hex(BG), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(scroll_area, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_border_width(scroll_area, 0, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(scroll_area, 0, LV_PART_MAIN);
+  lv_obj_set_scroll_dir(scroll_area, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(scroll_area, LV_SCROLLBAR_MODE_AUTO);
+  lv_obj_set_scroll_snap_y(scroll_area, LV_SCROLL_SNAP_NONE);
+  lv_obj_add_flag(scroll_area, LV_OBJ_FLAG_SCROLLABLE |
+                               LV_OBJ_FLAG_SCROLL_ELASTIC |
+                               LV_OBJ_FLAG_SCROLL_MOMENTUM);
 
-  lv_obj_t *content = box(page, 0, 0, W, 560, BG, 0);
+  lv_obj_t *content = box(scroll_area, 0, 0, W, 560, BG, 0);
   lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_t *t = text(content, "Settings", &inter_34b, hex(TEXT));
   lv_obj_set_pos(t, M, SB + 2);
