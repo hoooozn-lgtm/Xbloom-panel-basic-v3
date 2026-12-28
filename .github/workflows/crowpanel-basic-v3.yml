@@ -61,19 +61,31 @@ jobs:
           import hashlib
 
           build_dir = Path(".pio/build/crowpanel-basic-50-v3")
-          candidates = sorted(p for p in build_dir.rglob("sdkconfig") if p.is_file())
-          root_sdkconfig = Path("sdkconfig")
-          if root_sdkconfig.is_file():
-              candidates.append(root_sdkconfig)
-          # A defaults file is not proof of the configuration used by the compiler.
-          candidates = [p for p in candidates if p.name == "sdkconfig"]
-          if len(candidates) != 1:
+          # PlatformIO stores the generated, fully merged configuration in the
+          # project root as sdkconfig.<environment>, not in the build directory.
+          config_path = Path("sdkconfig.crowpanel-basic-50-v3")
+          if not config_path.is_file():
+              # Keep explicit fallbacks for custom PlatformIO/ESP-IDF layouts.
+              fallbacks = [
+                  build_dir / "sdkconfig",
+                  Path("sdkconfig"),
+              ]
+              config_path = next((p for p in fallbacks if p.is_file()), None)
+          if config_path is None or not config_path.is_file():
+              discovered = sorted(
+                  str(p) for p in Path(".").glob("sdkconfig*")
+                  if p.is_file() and "defaults" not in p.name
+              )
+              discovered += sorted(
+                  str(p) for p in build_dir.rglob("sdkconfig*") if p.is_file()
+              )
               raise SystemExit(
-                  "Expected exactly one generated sdkconfig; found: "
-                  + ", ".join(str(p) for p in candidates)
+                  "Generated ESP-IDF sdkconfig not found. "
+                  "Expected sdkconfig.crowpanel-basic-50-v3; discovered: "
+                  + ", ".join(discovered)
               )
 
-          config_path = candidates[0]
+          config_path = Path(config_path)
           config_text = config_path.read_text(encoding="utf-8")
           active = {}
           for raw in config_text.splitlines():
