@@ -167,6 +167,7 @@ jobs:
             .pio/build/crowpanel-basic-50-v3/partitions.bin
             .pio/build/crowpanel-basic-50-v3/firmware.elf
             .pio/build/crowpanel-basic-50-v3/firmware.sha256
+            .pio/build/crowpanel-basic-50-v3/effective-sdkconfig.txt
             .pio/build/crowpanel-basic-50-v3/build-info.txt
           if-no-files-found: error
           retention-days: 14
