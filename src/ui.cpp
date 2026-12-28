@@ -11,6 +11,9 @@
 #include <utility>
 #include <lvgl.h>
 #include <Preferences.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/task.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -716,20 +719,40 @@ void open_scale(lv_event_t *) {
 
 const int FAV_W = 160, FAV_H = 100;
 
-void build_favorites() {
-  lv_obj_clean(fav_row);
-  int x = 0;
-  for (size_t i = 0; i < lib.size(); ++i) {
-    if (!lib[i].favorite) continue;
-    lv_obj_t *t = recipe_tile(fav_row, x, 0, FAV_W, FAV_H, lib[i], true);
+// Build favorites in bounded LVGL batches so a cloud sync cannot monopolize
+// the UI task while creating every tile in one callback.
+static lv_timer_t *favorites_build_timer = nullptr;
+static size_t favorites_build_index = 0;
+static int favorites_build_x = 0;
+static void favorites_build_step(lv_timer_t *timer) {
+  int scanned = 0;
+  while (favorites_build_index < lib.size() && scanned < 3) {
+    const PanelRecipe &p = lib[favorites_build_index++];
+    ++scanned;
+    if (!p.favorite) continue;
+    lv_obj_t *t = recipe_tile(fav_row, favorites_build_x, 0, FAV_W, FAV_H, p, true);
     on_click(t, on_recipe_tile);
     pressable(t);
-    x += FAV_W + G;
+    favorites_build_x += FAV_W + G;
   }
-  if (x == 0) {
-    lv_obj_t *e = text(fav_row, "No favorites yet", &inter_20, hex(0xBDB4AC));
-    lv_obj_align(e, LV_ALIGN_LEFT_MID, 0, 0);
+  if (favorites_build_index >= lib.size()) {
+    if (favorites_build_x == 0) {
+      lv_obj_t *e = text(fav_row, "No favorites yet", &inter_20, hex(0xBDB4AC));
+      lv_obj_align(e, LV_ALIGN_LEFT_MID, 0, 0);
+    }
+    favorites_build_timer = nullptr;
+    lv_timer_del(timer);
   }
+}
+void build_favorites() {
+  if (favorites_build_timer) {
+    lv_timer_del(favorites_build_timer);
+    favorites_build_timer = nullptr;
+  }
+  lv_obj_clean(fav_row);
+  favorites_build_index = 0;
+  favorites_build_x = 0;
+  favorites_build_timer = lv_timer_create(favorites_build_step, 20, nullptr);
 }
 
 void build_home_page(lv_obj_t *page) {
@@ -783,38 +806,60 @@ void build_home_page(lv_obj_t *page) {
 // ============================================================================
 const int ROW_H = 88, TILE = 72;
 
-void build_recipe_list() {
-  lv_obj_clean(rec_list);
-  int y = 0;
-  for (size_t i = 0; i < lib.size(); ++i) {
-    if (seg_of(lib[i]) != seg) continue;
-    lv_obj_t *row = group(rec_list, 0, y, W - 2 * M, ROW_H);
-    lv_obj_set_user_data(row, (void *)(uintptr_t)lib[i].uid);
+// Build at most two visible rows per timer callback. Recipe data, ordering,
+// labels, and interaction callbacks remain unchanged.
+static lv_timer_t *recipe_list_timer = nullptr;
+static size_t recipe_list_index = 0;
+static int recipe_list_y = 0;
+
+static void recipe_list_build_step(lv_timer_t *timer) {
+  int scanned = 0;
+  while (recipe_list_index < lib.size() && scanned < 2) {
+    const PanelRecipe &p = lib[recipe_list_index++];
+    ++scanned;
+    if (seg_of(p) != seg) continue;
+    lv_obj_t *row = group(rec_list, 0, recipe_list_y, W - 2 * M, ROW_H);
+    lv_obj_set_user_data(row, (void *)(uintptr_t)p.uid);
     on_click(row, on_recipe_tile);
     pressable(row);
-    recipe_tile(row, 0, (ROW_H - TILE) / 2, TILE, TILE, lib[i], false);
-    lv_obj_t *n = text(row, lib[i].r.name, &inter_20b, hex(TEXT));
+    recipe_tile(row, 0, (ROW_H - TILE) / 2, TILE, TILE, p, false);
+    lv_obj_t *n = text(row, p.r.name, &inter_20b, hex(TEXT));
     lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
     lv_obj_set_width(n, W - 2 * M - TILE - 80);
     lv_obj_set_pos(n, TILE + 20, 18);
     char buf[64];
-    recipe_line(lib[i].r, buf, sizeof buf);
+    recipe_line(p.r, buf, sizeof buf);
     lv_obj_t *s = text(row, buf, &inter_16, hex(MUTED));
     lv_obj_set_pos(s, TILE + 20, 48);
     lv_obj_t *chev = text(row, LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
     lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -4, 0);
-    if (lib[i].dirty && lib[i].kind != KIND_SEED && cloud::state() == cloud::Acct::SignedIn) {
+    if (p.dirty && p.kind != KIND_SEED && cloud::state() == cloud::Acct::SignedIn) {
       lv_obj_t *d = text(row, "Not saved to account", &inter_14, hex(0xE0A458));
       lv_obj_align(d, LV_ALIGN_RIGHT_MID, -28, 0);
     }
-    y += ROW_H + 8;
+    recipe_list_y += ROW_H + 8;
   }
-  if (y == 0) {
-    lv_obj_t *e = text(rec_list, seg == 1 ? "Recipes saved from share links appear here." :
-                                 seg == 0 ? "Sign in under Settings to bring in your recipes." : "",
-                       &inter_20, hex(MUTED));
-    lv_obj_set_pos(e, 4, 16);
+  if (recipe_list_index >= lib.size()) {
+    if (recipe_list_y == 0) {
+      lv_obj_t *e = text(rec_list, seg == 1 ? "Recipes saved from share links appear here." :
+                                   seg == 0 ? "Sign in under Settings to bring in your recipes." : "",
+                         &inter_20, hex(MUTED));
+      lv_obj_set_pos(e, 4, 16);
+    }
+    recipe_list_timer = nullptr;
+    lv_timer_del(timer);
   }
+}
+
+void build_recipe_list() {
+  if (recipe_list_timer) {
+    lv_timer_del(recipe_list_timer);
+    recipe_list_timer = nullptr;
+  }
+  lv_obj_clean(rec_list);
+  recipe_list_index = 0;
+  recipe_list_y = 0;
+  recipe_list_timer = lv_timer_create(recipe_list_build_step, 20, nullptr);
 }
 
 void set_seg(int s) {
@@ -2092,13 +2137,74 @@ void build_scale() {
 // ============================================================================
 const char *LIB_FILE = "/recipes.json";
 
+// A one-slot queue keeps only the newest immutable cache snapshot waiting for
+// flash. A snapshot already being written is owned by the worker; replacing a
+// queued snapshot cannot race with serialization or mutate the live library.
+struct SaveJob {
+  std::string *data = nullptr;
+  uint32_t queued_us = 0;
+  uint32_t serialize_us = 0;
+};
+QueueHandle_t save_queue = nullptr;
+
+void save_task(void *) {
+  SaveJob job;
+  for (;;) {
+    if (xQueueReceive(save_queue, &job, portMAX_DELAY) != pdTRUE || !job.data) continue;
+    const uint32_t queue_us = micros() - job.queued_us;
+    const uint32_t write_started_us = micros();
+    const bool ok = storage::write(LIB_FILE, *job.data);
+    const uint32_t write_us = micros() - write_started_us;
+    const size_t bytes = job.data->size();
+    const uint32_t total_us = job.serialize_us + queue_us + write_us;
+    Serial.printf("[lib-save-bg] bytes=%u serialize_ms=%u queue_ms=%u write_ms=%u total_ms=%u ok=%u\n",
+                  (unsigned)bytes, (unsigned)(job.serialize_us / 1000),
+                  (unsigned)(queue_us / 1000), (unsigned)(write_us / 1000),
+                  (unsigned)(total_us / 1000), ok ? 1u : 0u);
+    if (!ok) Serial.println("[lib] background save failed");
+    delete job.data;
+    job.data = nullptr;
+  }
+}
+
 void assign_uid(PanelRecipe &p) {
   if (!p.uid) p.uid = next_uid++;
   else if (p.uid >= next_uid) next_uid = p.uid + 1;
 }
 
 void save_lib() {
-  if (!storage::write(LIB_FILE, library::to_cache_json(lib))) Serial.println("[lib] save failed");
+  // Serialize a stable copy on the UI task, then let the storage worker do
+  // the slow LittleFS transaction without waiting inside cloud/UI event handling.
+  const uint32_t serialize_started_us = micros();
+  auto *snapshot = new std::string(library::to_cache_json(lib));
+  const uint32_t serialize_us = micros() - serialize_started_us;
+
+  if (!save_queue) {
+    // Preserve persistence if the worker could not be started.
+    const uint32_t write_started_us = micros();
+    const bool ok = storage::write(LIB_FILE, *snapshot);
+    const uint32_t write_us = micros() - write_started_us;
+    Serial.printf("[lib-save-fallback] bytes=%u serialize_ms=%u write_ms=%u ok=%u\n",
+                  (unsigned)snapshot->size(), (unsigned)(serialize_us / 1000),
+                  (unsigned)(write_us / 1000), ok ? 1u : 0u);
+    delete snapshot;
+    return;
+  }
+
+  SaveJob job;
+  job.data = snapshot;
+  job.queued_us = micros();
+  job.serialize_us = serialize_us;
+
+  // Coalesce snapshots that have not started writing. The worker may already
+  // own an older snapshot; this latest one will be written immediately after it.
+  SaveJob stale;
+  if (xQueueReceive(save_queue, &stale, 0) == pdTRUE) delete stale.data;
+  if (xQueueSend(save_queue, &job, pdMS_TO_TICKS(50)) != pdTRUE) {
+    // Do not perform a second concurrent LittleFS write if the queue is busy.
+    Serial.println("[lib-save] background queue unavailable; latest snapshot not queued");
+    delete snapshot;
+  }
 }
 
 void load_lib() {
@@ -2142,6 +2248,12 @@ PanelRecipe *find_by_id(std::vector<PanelRecipe> &v, const char *id) {
 // The account is the source of truth, except for edits made on the panel that
 // haven't reached it yet (dirty): those win and are sent again.
 void merge_account(std::vector<PanelRecipe> &account) {
+  // Measure each synchronous stage of the cloud merge. The device log showed
+  // long display gaps at sync completion; this identifies whether matching,
+  // cloud re-queueing, flash persistence, or UI list rebuilding is responsible.
+  const uint32_t merge_started_us = micros();
+  uint32_t merge_build_us = 0, merge_push_us = 0, merge_save_us = 0;
+  uint32_t dirty_queued = 0;
   std::vector<PanelRecipe> out;
   std::vector<PanelRecipe> old = lib;
   for (PanelRecipe &c : account) {
@@ -2175,11 +2287,31 @@ void merge_account(std::vector<PanelRecipe> &account) {
     if (o.kind == KIND_STARTER) out.push_back(o);
   for (PanelRecipe &p : out) assign_uid(p);
   lib.swap(out);
-  for (const PanelRecipe &p : lib)
-    if (p.dirty && p.kind != KIND_STARTER && p.kind != KIND_SEED) cloud::push(p);
+  merge_build_us = micros() - merge_started_us;
+
+  const uint32_t push_started_us = micros();
+  for (const PanelRecipe &p : lib) {
+    if (p.dirty && p.kind != KIND_STARTER && p.kind != KIND_SEED) {
+      cloud::push(p);
+      ++dirty_queued;
+    }
+  }
+  merge_push_us = micros() - push_started_us;
+
+  const uint32_t save_started_us = micros();
   save_lib();
+  merge_save_us = micros() - save_started_us;
+
+  const uint32_t rebuild_started_us = micros();
   rebuild_lists();
   detail_follow_library();
+  const uint32_t rebuild_us = micros() - rebuild_started_us;
+  const uint32_t total_us = micros() - merge_started_us;
+  Serial.printf("[cloud-ui] recipes=%u dirty_queued=%u merge_ms=%u push_ms=%u save_ms=%u rebuild_ms=%u total_ms=%u\n",
+                (unsigned)lib.size(), (unsigned)dirty_queued,
+                (unsigned)(merge_build_us / 1000), (unsigned)(merge_push_us / 1000),
+                (unsigned)(merge_save_us / 1000), (unsigned)(rebuild_us / 1000),
+                (unsigned)(total_us / 1000));
 }
 
 // A recipe edited (or created) on the panel.
@@ -2845,6 +2977,13 @@ void set_label_text(void *label, const char *text) { set_text((lv_obj_t *)label,
 
 void begin() {
   storage::begin();
+  save_queue = xQueueCreate(1, sizeof(SaveJob));
+  if (!save_queue ||
+      xTaskCreatePinnedToCore(save_task, "recipe-save", 4096, nullptr, 1, nullptr, 0) != pdPASS) {
+    if (save_queue) vQueueDelete(save_queue);
+    save_queue = nullptr;
+    Serial.println("[lib-save] background task unavailable; using synchronous fallback");
+  }
   load_language();
   load_lib();
   build_home_screen();
@@ -2886,7 +3025,15 @@ void tick() {
   int n = 0;
   while (n++ < 24 && ble_link::poll(e)) handle(e);
   cloud::Event ce;
-  while (cloud::poll(ce)) handle_cloud(ce);
+  while (cloud::poll(ce)) {
+    const uint32_t event_started_us = micros();
+    handle_cloud(ce);
+    const uint32_t event_us = micros() - event_started_us;
+    if (ce.type == cloud::Ev::Synced || event_us >= 20000) {
+      Serial.printf("[cloud-ui-event] type=%u handle_ms=%u\n",
+                    (unsigned)ce.type, (unsigned)(event_us / 1000));
+    }
+  }
 
   static uint32_t last = 0;
   if (millis() - last > 200) {
