@@ -1,32 +1,58 @@
 # xBloom Panel — CrowPanel Basic 5.0 V3.0
 
-مشروع غير رسمي لتشغيل واجهة xBloom Studio على شاشة **Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)** المبنية على ESP32-S3-WROOM-1-N4R8، بدقة 800×480 وذاكرة Flash بحجم 4MB وPSRAM بحجم 8MB.
+واجهة مستقلة للتحكم في ماكينة **xBloom Studio** باستخدام شاشة **Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)**.
 
-## حالة النقل
+يعمل المشروع على متحكم ESP32-S3، ويوفر واجهة للتحكم بالماكينة وإدارة الوصفات والاتصال بالشبكة والمزامنة السحابية.
 
-- تم نقل تعريف RGB إلى أرجل وتوقيت شاشة Basic 5.0 V3.0 حسب مرجع Elecrow.
-- تم نقل I2C إلى GPIO19/20 وإضافة تسلسل PCA9557 الخاص بإصدار V3.0.
-- تم نقل الإضاءة الخلفية إلى PWM على GPIO2 (فعّال بالمستوى العالي).
-- تم ضبط GT911 على I2C الجديد.
-- منطق واجهة xBloom وBLE وWi-Fi والوصفات لم يُعدّل عمدًا في هذه المرحلة.
-- لم يُجرَ بناء Firmware في بيئة PlatformIO هنا، ولم يتم اختبار اللوحة فعليًا؛ لذلك لا تعتبر هذه النسخة جاهزة للتفليش بعد.
+## Hardware
 
-## الذاكرة والتحديثات
+- **Display:** Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)
+- **Resolution:** 800 × 480
+- **MCU:** ESP32-S3-WROOM-1-N4R8
+- **Flash:** 4MB
+- **PSRAM:** 8MB OPI
+- **Touch Controller:** GT911
+- **Connectivity:** Wi-Fi and Bluetooth Low Energy (BLE)
 
-الشاشة تحتوي على 4MB Flash فقط. ملف التحديث القديم الخاص ببنية Advance ليس Firmware صالحًا لهذه الشاشة. جدول التقسيم الحالي يستخدم تطبيقًا واحدًا (factory) حتى تتاح مساحة كافية للتطبيق؛ لذلك **التحديث اللاسلكي OTA غير متاح حاليًا**، كما أن الرجوع التلقائي بين نسختين غير متاح. التحديث في هذه المرحلة سيكون عبر USB بعد نجاح البناء والتحقق من الحجم.
+## Project Status
 
-ملف التطبيق السابق `xbloom-panel-3.3.2.1-update.bin` حجمه نحو 3.08MB، وهذا مؤشر للمقارنة فقط وليس إثباتًا أن البناء الجديد سيلائم القسم. يجب قياس ناتج البناء الفعلي قبل التفليش.
+<badge>Stable Release — v3.3.1</badge>
 
-## البناء
+- Build #395: Successfully tested on the physical device.
+- Build #397: Successfully built through GitHub Actions, tested on the physical device, and confirmed working.
+- Stable branch updates merged into `main`.
+- Official release published on GitHub.
 
-يتطلب PlatformIO وبيئة pioarduino المحددة في `platformio.ini`. نفّذ:
+## Features
 
-```sh
-pio run -e crowpanel-basic-50-v3
-```
+- Control and interact with xBloom Studio.
+- Recipe management and synchronization.
+- Wi-Fi connectivity.
+- Bluetooth Low Energy (BLE) connectivity.
+- Cloud synchronization.
+- Bilingual interface: Arabic and English.
+- Touchscreen interface optimized for CrowPanel Basic V3.0.
 
-الإعدادات الحالية تستخدم ESP32-S3 DevKit كقاعدة PlatformIO مع تحديد Flash 4MB وذاكرة DIO+OPI صراحةً.
+## Firmware Download
 
-## تنبيه
+The latest stable firmware is available in GitHub Releases.
 
-لا تستخدم أي ملف BIN قديم مرفق مع النسخة الأصلية على شاشة Basic 5.0 V3.0. لا يوجد في هذا المجلد Firmware نهائي جاهز للتثبيت بعد.
+**Current release:** `v3.3.1`
+
+[Download Firmware — Build #397](https://github.com/hoooozn-lgtm/Xbloom-panel-basic-v3/releases/tag/v3.3.1)
+
+Download `build-397-artifact.zip` from the release assets.
+
+## Build Environment
+
+- Visual Studio Code
+- PlatformIO
+- ESP32 Arduino Framework
+
+## Repository
+
+[GitHub — Xbloom-panel-basic-v3](https://github.com/hoooozn-lgtm/Xbloom-panel-basic-v3)
+
+## License
+
+MIT License.
