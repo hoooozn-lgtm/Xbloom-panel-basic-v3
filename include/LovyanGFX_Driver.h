@@ -51,6 +51,7 @@ public:
       cfg.pin_vsync = GPIO_NUM_41;
       cfg.pin_hsync = GPIO_NUM_39;
       cfg.pin_pclk = GPIO_NUM_0;
+      // Restore the 15 MHz Basic V3 factory reference; 16 MHz was experimental.
       cfg.freq_write = 15000000;
       cfg.hsync_polarity = 0;
       cfg.hsync_front_porch = 8;

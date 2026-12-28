@@ -38,6 +38,7 @@ double Recipe::total_water() const {
 const char *validate(const Recipe &r) {
   if (r.n_pours < 1 || r.n_pours > MAX_POURS) return "1-9 pours required";
   if (r.cup_type < 1 || r.cup_type > 4) return "bad cup type";
+  if (!std::isfinite(r.dose_g)) return "dose must be a finite number";
   static const double dose_min[5] = {0, 15, 5, 5, 1};
   static const double dose_max[5] = {0, 15, 18, 25, 5};
   if (r.dose_g < dose_min[r.cup_type] || r.dose_g > dose_max[r.cup_type]) return "dose out of range for cup";
@@ -47,9 +48,9 @@ const char *validate(const Recipe &r) {
   }
   for (int i = 0; i < r.n_pours; ++i) {
     const Pour &p = r.pours[i];
-    if (p.volume_ml < 0 || p.volume_ml > 240) return "pour volume must be 0-240 ml";
-    if (p.temp_c < 20 || p.temp_c > 98) return "temperature must be 20-98 C";
-    if (p.flow < 3.0 - 1e-9 || p.flow > 3.5 + 1e-9) return "flow must be 3.0-3.5";
+    if (!std::isfinite(p.volume_ml) || p.volume_ml < 0 || p.volume_ml > 240) return "pour volume must be 0-240 ml";
+    if (!std::isfinite(p.temp_c) || p.temp_c < 20 || p.temp_c > 98) return "temperature must be 20-98 C";
+    if (!std::isfinite(p.flow) || p.flow < 3.0 - 1e-9 || p.flow > 3.5 + 1e-9) return "flow must be 3.0-3.5";
     if (p.pause_s > 59) return "pause must be 0-59 s";
     if (p.pattern < 1 || p.pattern > 3) return "bad pattern";
   }
@@ -305,7 +306,7 @@ const char *refusal_reason(uint32_t code) {
   if (code & (0x000100 | 0x000200 | 0x000400 | 0x004000 | 0x010000 | 0x020000 | 0x040000 |
               0x080000 | 0x800000))
     return "Machine busy";
-  return nullptr;
+  return "Machine refused command (unknown refusal code)";
 }
 
 const char *activity_name(uint32_t a) {
@@ -360,16 +361,14 @@ static bool could_open(const uint8_t *d, size_t n) {
   return L && L > n;
 }
 
-// Whole frames at the start of d; returns bytes consumed.
-static size_t walk(const uint8_t *d, size_t n, const std::function<void(const Bytes &)> &cb,
-                   int &count) {
+// Whole frames at the start of d; consumes complete frames but emits only
+// checksum-valid notifications.
+static size_t walk(const uint8_t *d, size_t n, const std::function<void(const Bytes &)> &cb) {
   size_t i = 0;
-  count = 0;
   while (i < n) {
     size_t L = frame_len(d + i, n - i);
     if (!L || L > n - i) break;
-    cb(Bytes(d + i, d + i + L));
-    ++count;
+    if (crc_ok(d + i, L)) cb(Bytes(d + i, d + i + L));
     i += L;
   }
   return i;
@@ -378,7 +377,6 @@ static size_t walk(const uint8_t *d, size_t n, const std::function<void(const By
 void Assembler::feed(const uint8_t *data, size_t len,
                      const std::function<void(const Bytes &)> &on_frame) {
   Bytes buf;
-  bool emitted = false;
   if (!pending_.empty()) {
     Bytes joined = pending_;
     joined.insert(joined.end(), data, data + len);
@@ -390,7 +388,6 @@ void Assembler::feed(const uint8_t *data, size_t len,
     pending_.clear();
     if (L && crc_ok(joined.data(), L)) {
       on_frame(Bytes(joined.begin(), joined.begin() + L));
-      emitted = true;
       buf.assign(joined.begin() + L, joined.end());
     } else {
       buf.assign(data, data + len);  // pending was junk; read this one alone
@@ -399,12 +396,7 @@ void Assembler::feed(const uint8_t *data, size_t len,
     buf.assign(data, data + len);
   }
   if (buf.empty()) return;
-  int count = 0;
-  size_t used = walk(buf.data(), buf.size(), on_frame, count);
-  if (count == 0 && !emitted && !could_open(buf.data(), buf.size())) {
-    on_frame(buf);  // not walkable: decode whole, as a lone frame
-    return;
-  }
+  size_t used = walk(buf.data(), buf.size(), on_frame);
   if (used < buf.size()) {
     const uint8_t *rest = buf.data() + used;
     size_t rn = buf.size() - used;

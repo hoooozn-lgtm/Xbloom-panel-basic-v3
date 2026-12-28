@@ -7,7 +7,13 @@
 #include "ui.h"
 
 #include <Arduino.h>
+#include <algorithm>
+#include <utility>
 #include <lvgl.h>
+#include <Preferences.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/task.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -19,11 +25,163 @@
 #include "panel_net.h"
 #include "ui_theme.h"
 #include "dotfx.h"
+#include "text_entry_utf8.h"
+
+LV_FONT_DECLARE(font_cairo_arabic_16);
+LV_FONT_DECLARE(font_cairo_arabic_20);
+LV_FONT_DECLARE(font_cairo_arabic_26);
 
 using th::hex;
 using namespace th;
 
 namespace {
+
+int ui_language = 0;
+lv_obj_t *language_dd = nullptr;
+
+const char *tr(const char *s) {
+  if (!s || ui_language == 0) return s;
+  struct Pair { const char *en; const char *ar; };
+  static const Pair words[] = {
+    {"Recipes", "الوصفات"}, {"Settings", "الإعدادات"},
+    {"CONNECTION", "الاتصال"}, {"SCREEN", "الشاشة"}, {"ABOUT", "حول"},
+    {"Wi-Fi", "Wi-Fi"}, {"Software update", "تحديث البرنامج"},
+    {"xBloom account", "حساب xBloom"},
+    {"Clock when idle", "الساعة عند الخمول"}, {"Sleep after", "إيقاف الشاشة بعد"},
+    {"Clock colour", "لون الساعة"}, {"Brightness", "سطوع الإضاءة"}, {"Off at night (11 PM-6 AM)", "إيقاف ليلا (11م-6ص)"},
+    {"Machine", "الماكينة"}, {"Not connected", "غير متصل"},
+    {"White", "أبيض"}, {"Blue", "أزرق"}, {"Brown", "بني"}, {"Never", "أبدا"},
+    {"Created", "أنشأتها"}, {"Shared", "مشتركة"}, {"Starter", "أساسية"},
+    {"Grinder", "المطحنة"}, {"Brewer", "التحضير"}, {"Scale", "الميزان"},
+    {"Language", "اللغة"}, {"English", "الإنجليزية"}, {"Arabic", "العربية"},
+    {"No favorites yet", "لا توجد وصفات مفضلة"}, {"Connecting", "جار الاتصال"},
+    {"Favorite Recipes", "الوصفات المفضلة"}, {"Not saved to account", "غير محفوظة في الحساب"},
+    {"Recipes saved from share links appear here.", "الوصفات المحفوظة من روابط المشاركة تظهر هنا."},
+    {"Sign in under Settings to bring in your recipes.", "سجل الدخول من الإعدادات لجلب وصفاتك."},
+    {"My Recipes", "وصفاتي"}, {"+  New", "+ جديد"}, {"Not signed in", "لم تسجل الدخول"},
+    {"Syncing...", "جار المزامنة..."}, {"Looking for networks...", "جار البحث عن الشبكات..."},
+    {"No networks found", "لم يتم العثور على شبكات"}, {"Secured", "محمية"}, {"Open", "مفتوحة"},
+    {"Choose your network from the list.", "اختر شبكتك من القائمة."},
+    {"Connecting...", "جار الاتصال..."}, {"Wrong password. Tap the network to try again.", "كلمة المرور خاطئة. اضغط الشبكة للمحاولة مجددا."},
+    {"Network not found. Is it in range?", "لم يتم العثور على الشبكة. هل هي ضمن النطاق؟"},
+    {"Forget network", "نسيان الشبكة"}, {"Scan again", "إعادة البحث"}, {"Show", "إظهار"},
+    {"Hide", "إخفاء"}, {"Join", "اتصال"}, {"Password", "كلمة المرور"},
+    {"Wireless update is disabled on this 4MB Flash build.", "التحديث اللاسلكي غير متاح في نسخة ذاكرة 4MB."},
+    {"Install firmware over USB from a computer.", "ثبت البرنامج عبر USB باستخدام الكمبيوتر."},
+    {"OTA requires a second app slot, which does not fit this firmware.", "يتطلب OTA مساحة تطبيق ثانية لا تتسع لها هذه النسخة."},
+    {"Wi-Fi settings", "إعدادات Wi-Fi"}, {"Off", "إيقاف"}, {"Wrong Wi-Fi password", "كلمة مرور Wi-Fi خاطئة"},
+    {"Place your cup", "ضع كوبك"}, {"Cancel", "إلغاء"}, {"Brew", "تحضير"},
+    {"Pours", "دفعات الصب"}, {"Bloom", "بلوم"}, {"Dose", "جرعة"}, {"Grind Size", "درجة الطحن"},
+    {"Water", "الماء"}, {"Time", "الوقت"}, {"Not connected to the xBloom", "غير متصل بماكينة xBloom"},
+    {"Bluetooth command queue is busy", "قائمة أوامر Bluetooth مشغولة"},
+    {"Another recipe is on the machine", "توجد وصفة أخرى على الماكينة"},
+    {"Espresso", "إسبريسو"}, {"Moka Pot", "موكا"}, {"AeroPress", "إيروبرس"},
+    {"Pourover\nCoffee Maker", "قهوة مقطرة\nآلة تحضير"}, {"French Press", "فرنش برس"},
+    {"Cold Brew", "قهوة باردة"}, {"Grind size", "درجة الطحن"}, {"Level", "المستوى"},
+    {"Grinder Speed", "سرعة دوران المطحنة"}, {"Volume", "الحجم"}, {"Temperature", "درجة الحرارة"},
+    {"Flow rate", "معدل التدفق"}, {"Centered", "مركزي"}, {"Circular", "دائري"}, {"Spiral", "حلزوني"},
+    {"Delete", "حذف"}, {"Untitled", "بلا عنوان"}, {"Edit recipe", "تعديل الوصفة"},
+    {"Save", "حفظ"}, {"Delete recipe?", "حذف الوصفة؟"},
+    {"It will also be deleted from your xBloom account.", "سيتم حذفها أيضا من حساب xBloom."},
+    {"It will be removed from the panel.", "ستتم إزالتها من الشاشة."},
+    {"Recipe name", "اسم الوصفة"}, {"Name", "الاسم"}, {"Done", "تم"},
+    {"Wait after", "الانتظار بعد"}, {"Agitate before", "تحريك قبل"}, {"Agitate after", "تحريك بعد"},
+    {"Remove this pour", "إزالة هذه الدفعة"}, {"New recipe", "وصفة جديدة"},
+    {"Signing in...", "جار تسجيل الدخول..."}, {"Sign in", "تسجيل الدخول"}, {"Sign out", "تسجيل الخروج"},
+    {"Email", "البريد الإلكتروني"}, {"Next", "التالي"}, {"Sign out?", "تسجيل الخروج؟"},
+    {"Connected", "متصل"}, {"Searching", "جار البحث"}, {"Starting", "جار البدء"},
+    {"Your coffee", "قهوتك"}, {"Command failed", "فشل تنفيذ الأمر"},
+    {"Enjoy", "استمتع"}, {"Paused", "متوقف مؤقتا"}, {"Time", "الوقت"},
+    {"PAUSE", "إيقاف مؤقت"}, {"RESUME", "استئناف"},
+    {"Restart the panel to apply Arabic.", "أعد تشغيل الشاشة لتطبيق العربية."},
+    {"Restart the panel to apply English.", "أعد تشغيل الشاشة لتطبيق الإنجليزية."},
+    {"Connect to Wi-Fi first (Settings > Wi-Fi)", "اتصل بـ Wi-Fi أولا من الإعدادات."},
+    {"Saved on the panel. Sign in to save it to your account too.", "حفظت على الشاشة. سجل الدخول لحفظها في حسابك أيضا."},
+    {"Scanning...", "جار الفحص..."},
+    {"Sign in with your xBloom app email and password to bring your recipes to the panel. ", "سجل الدخول ببريدك وكلمة مرور تطبيق xBloom لنقل وصفاتك إلى الشاشة."},
+    {"The panel saves your password so it can sign in again by itself.", "تحفظ الشاشة كلمة المرور لتسجيل الدخول تلقائيا لاحقا."},
+    {"The recipe is loaded on the machine.\nPut your cup on the scale, then start.", "تم تحميل الوصفة على الماكينة.\nضع كوبك على الميزان ثم ابدأ."},
+    {"POURS", "الدفعات"}, {"START", "ابدأ"},
+    {"Wrong email or password", "البريد الإلكتروني أو كلمة المرور غير صحيحة"},
+    {"Cloud service unavailable or busy", "خدمة الحساب غير متاحة أو مشغولة"},
+    {"No Wi-Fi", "لا يوجد اتصال بـ Wi-Fi"},
+    {"General", "عام"},
+    {"Other", "أخرى"},
+    {"Omni", "Omni"},
+    {"xPod", "xPod"},
+    {"Add Bypass", "إضافة ماء التجاوز"},
+    {"Grind size", "درجة الطحن"},
+    {"Coffee to water ratio", "نسبة القهوة إلى الماء"},
+    {"Rotation per minute", "سرعة الدوران"},
+    {"Sync now", "Sync now"},
+    {"Syncing...", "جار المزامنة..."},
+    {"Synced", "تمت المزامنة"},
+    {"Connected", "متصل"},
+    {"Join", "اتصال"},
+    {"Join \"%s\"", "اتصال بشبكة \"%s\""},
+    {"Restart the panel to apply language.", "أعد تشغيل الشاشة لتطبيق اللغة."},
+    {"1 min\n3 min\n5 min\n10 min\nNever", "دقيقة واحدة\n3 دقائق\n5 دقائق\n10 دقائق\nأبدا"},
+    {"White\\nBlue\\nBrown", "أبيض\\nأزرق\\nبني"},
+    {"Bloom", "التزهير"},
+    {"Starter", "مبدئية"},
+    {"Not yet", "لم تتم المزامنة بعد"},
+    {"Password", "كلمة المرور"},
+    {"xBloom password", "كلمة مرور xBloom"},
+    {"READY", "جاهز"},
+    {"STARTING", "جار البدء"},
+    {"BUSY", "مشغول"},
+    {"Moka Pot", "موكا"},
+    {"Pourover\\nCoffee Maker", "آلة تحضير القهوة المقطرة"},
+    {"French Press", "فرنش برس"},
+    {"Cold Brew", "قهوة باردة"},
+    {"Edits sync both ways.", "تتم مزامنة التعديلات في الاتجاهين."},
+    {"Connect to Wi-Fi first", "اتصل بشبكة Wi-Fi أولا"},
+    {"Bluetooth write failed", "فشل إرسال أمر Bluetooth"},
+    {"No reply from machine", "لا يوجد رد من الماكينة"},
+    {"Machine is asleep", "الماكينة في وضع السكون"},
+    {"Sign in with your xBloom app email and password to bring your recipes to the panel. Edits sync both ways.", "سجل الدخول ببريدك وكلمة مرور تطبيق xBloom لنقل وصفاتك إلى الشاشة. تتم مزامنة التعديلات في الاتجاهين."},
+  };
+  for (const auto &p : words) if (strcmp(s, p.en) == 0) return p.ar;
+  if (strncmp(s, "Installed version ", 18) == 0) {
+    static char formatted[96];
+    snprintf(formatted, sizeof(formatted), "الإصدار المثبت %s", s + 18);
+    return formatted;
+  }
+  if (strncmp(s, "Join \"", 6) == 0) {
+    static char formatted[96];
+    snprintf(formatted, sizeof(formatted), "اتصال بشبكة %s", s + 5);
+    return formatted;
+  }
+  if (strncmp(s, "Saved on the panel, but not to your account: ", 45) == 0) {
+    static char formatted[192];
+    snprintf(formatted, sizeof(formatted), "حفظت على الشاشة، لكن لم تحفظ في حسابك: %s", s + 45);
+    return formatted;
+  }
+  if (strncmp(s, "Couldn't delete it from your account: ", 38) == 0) {
+    static char formatted[192];
+    snprintf(formatted, sizeof(formatted), "تعذر حذفها من حسابك: %s", s + 38);
+    return formatted;
+  }
+  return s;
+}
+
+
+// UI language: 0 = English, 1 = Arabic. Stored independently from network settings.
+void load_language() {
+  Preferences p;
+  if (p.begin("panel_ui", true)) {
+    ui_language = p.getUChar("language", 0) == 1 ? 1 : 0;
+    p.end();
+  }
+}
+void save_language(int lang) {
+  ui_language = lang == 1 ? 1 : 0;
+  Preferences p;
+  if (p.begin("panel_ui", false)) {
+    p.putUChar("language", (uint8_t)ui_language);
+    p.end();
+  }
+}
 
 // ============================================================================
 // state
@@ -73,7 +231,7 @@ int d_ncols = 0;
 // module screens
 lv_obj_t *gr_weight, *gr_play_icon, *gr_use, *br_weight, *br_timer, *br_play_icon;
 lv_obj_t *sc_value, *sc_unit, *sc_timer, *sc_play_icon;
-lv_obj_t *pat_btn[3], *unit_btn[3];
+lv_obj_t *pat_btn[3], *pat_lbl[3], *unit_btn[3];
 lv_obj_t *toast, *toast_lbl;
 lv_timer_t *toast_timer;
 
@@ -83,10 +241,60 @@ lv_timer_t *toast_timer;
 // Only touch LVGL when something really changes: every change makes the panel
 // redraw that area, and redraws compete with the display for PSRAM bandwidth
 // (redrawing the clock and status bar 5x a second caused the line glitches).
+bool has_arabic_text(const char *s) {
+  if (!s) return false;
+  const unsigned char *p = (const unsigned char *)s;
+  while (*p) {
+    uint32_t cp = *p++;
+    if (cp >= 0xC0) {
+      if ((cp & 0xE0) == 0xC0 && *p) cp = ((cp & 0x1F) << 6) | (*p++ & 0x3F);
+      else if ((cp & 0xF0) == 0xE0 && p[0] && p[1]) cp = ((cp & 0x0F) << 12) | ((*p++ & 0x3F) << 6) | (*p++ & 0x3F);
+      else if ((cp & 0xF8) == 0xF0 && p[0] && p[1] && p[2]) { cp = ((cp & 7) << 18) | ((*p++ & 0x3F) << 12) | ((*p++ & 0x3F) << 6) | (*p++ & 0x3F); }
+    }
+    if ((cp >= 0x0600 && cp <= 0x06FF) || (cp >= 0x0750 && cp <= 0x077F) ||
+        (cp >= 0x08A0 && cp <= 0x08FF) || (cp >= 0xFB50 && cp <= 0xFDFF) ||
+        (cp >= 0xFE70 && cp <= 0xFEFF)) return true;
+  }
+  return false;
+}
+static std::vector<std::pair<lv_obj_t *, const lv_font_t *>> arabic_font_restore;
+
 void set_text(lv_obj_t *l, const char *t) {
+  const char *translated = tr(t);
   const char *cur = lv_label_get_text(l);
-  if (cur && t && strcmp(cur, t) == 0) return;
-  lv_label_set_text(l, t);
+  if (cur && translated && strcmp(cur, translated) == 0) return;
+  lv_label_set_text(l, translated ? translated : "");
+  if (has_arabic_text(translated)) {
+    const lv_font_t *current_font = lv_obj_get_style_text_font(l, LV_PART_MAIN);
+    auto it = std::find_if(arabic_font_restore.begin(), arabic_font_restore.end(),
+                           [l](const auto &entry) { return entry.first == l; });
+    const lv_font_t *base_font = it == arabic_font_restore.end() ? current_font : it->second;
+    const int line_height = base_font ? lv_font_get_line_height(base_font) : 20;
+    const lv_font_t *arabic_font = line_height <= 18 ? &font_cairo_arabic_16 :
+                                   line_height <= 22 ? &font_cairo_arabic_20 : &font_cairo_arabic_26;
+    if (it == arabic_font_restore.end()) {
+      arabic_font_restore.push_back({l, base_font});
+      lv_obj_add_event_cb(l, [](lv_event_t *e) {
+        lv_obj_t *obj = (lv_obj_t *)lv_event_get_target(e);
+        arabic_font_restore.erase(
+            std::remove_if(arabic_font_restore.begin(), arabic_font_restore.end(),
+                           [obj](const auto &entry) { return entry.first == obj; }),
+            arabic_font_restore.end());
+      }, LV_EVENT_DELETE, nullptr);
+    }
+    lv_obj_set_style_text_font(l, arabic_font, LV_PART_MAIN);
+    lv_obj_set_style_base_dir(l, LV_BASE_DIR_RTL, LV_PART_MAIN);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
+  } else {
+    auto it = std::find_if(arabic_font_restore.begin(), arabic_font_restore.end(),
+                           [l](const auto &entry) { return entry.first == l; });
+    if (it != arabic_font_restore.end()) {
+      lv_obj_set_style_text_font(l, it->second, LV_PART_MAIN);
+      arabic_font_restore.erase(it);
+    }
+    lv_obj_set_style_base_dir(l, LV_BASE_DIR_LTR, LV_PART_MAIN);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
+  }
 }
 void set_text_color(lv_obj_t *o, lv_color_t c, lv_style_selector_t sel) {
   if (sel == 0 && lv_color_eq(lv_obj_get_style_text_color(o, LV_PART_MAIN), c)) return;
@@ -142,8 +350,9 @@ lv_obj_t *group(lv_obj_t *parent, int x, int y, int w, int h) {
 
 lv_obj_t *text(lv_obj_t *parent, const char *t, const lv_font_t *f, lv_color_t c) {
   lv_obj_t *l = lv_label_create(parent);
-  set_text(l, t);
+  // Set the base font first; set_text may replace it with the Arabic font.
   lv_obj_set_style_text_font(l, f, 0);
+  set_text(l, t);
   set_text_color(l, c, 0);
   return l;
 }
@@ -179,11 +388,11 @@ void show(lv_obj_t *o, bool on) {
   else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
-void post(BleCmdType t, int a = 0, int b = 0, double x = 0, double y = 0, double z = 0) {
+bool post(BleCmdType t, int a = 0, int b = 0, double x = 0, double y = 0, double z = 0) {
   BleCmd c;
   c.type = t;
   c.a = a; c.b = b; c.x = x; c.y = y; c.z = z;
-  ble_link::post(c);
+  return ble_link::post(c);
 }
 
 void fmt_time(char *buf, size_t n, uint32_t ms) {
@@ -510,20 +719,40 @@ void open_scale(lv_event_t *) {
 
 const int FAV_W = 160, FAV_H = 100;
 
-void build_favorites() {
-  lv_obj_clean(fav_row);
-  int x = 0;
-  for (size_t i = 0; i < lib.size(); ++i) {
-    if (!lib[i].favorite) continue;
-    lv_obj_t *t = recipe_tile(fav_row, x, 0, FAV_W, FAV_H, lib[i], true);
+// Build favorites in bounded LVGL batches so a cloud sync cannot monopolize
+// the UI task while creating every tile in one callback.
+static lv_timer_t *favorites_build_timer = nullptr;
+static size_t favorites_build_index = 0;
+static int favorites_build_x = 0;
+static void favorites_build_step(lv_timer_t *timer) {
+  int scanned = 0;
+  while (favorites_build_index < lib.size() && scanned < 3) {
+    const PanelRecipe &p = lib[favorites_build_index++];
+    ++scanned;
+    if (!p.favorite) continue;
+    lv_obj_t *t = recipe_tile(fav_row, favorites_build_x, 0, FAV_W, FAV_H, p, true);
     on_click(t, on_recipe_tile);
     pressable(t);
-    x += FAV_W + G;
+    favorites_build_x += FAV_W + G;
   }
-  if (x == 0) {
-    lv_obj_t *e = text(fav_row, "No favorites yet", &inter_20, hex(0xBDB4AC));
-    lv_obj_align(e, LV_ALIGN_LEFT_MID, 0, 0);
+  if (favorites_build_index >= lib.size()) {
+    if (favorites_build_x == 0) {
+      lv_obj_t *e = text(fav_row, "No favorites yet", &inter_20, hex(0xBDB4AC));
+      lv_obj_align(e, LV_ALIGN_LEFT_MID, 0, 0);
+    }
+    favorites_build_timer = nullptr;
+    lv_timer_del(timer);
   }
+}
+void build_favorites() {
+  if (favorites_build_timer) {
+    lv_timer_del(favorites_build_timer);
+    favorites_build_timer = nullptr;
+  }
+  lv_obj_clean(fav_row);
+  favorites_build_index = 0;
+  favorites_build_x = 0;
+  favorites_build_timer = lv_timer_create(favorites_build_step, 20, nullptr);
 }
 
 void build_home_page(lv_obj_t *page) {
@@ -577,38 +806,60 @@ void build_home_page(lv_obj_t *page) {
 // ============================================================================
 const int ROW_H = 88, TILE = 72;
 
-void build_recipe_list() {
-  lv_obj_clean(rec_list);
-  int y = 0;
-  for (size_t i = 0; i < lib.size(); ++i) {
-    if (seg_of(lib[i]) != seg) continue;
-    lv_obj_t *row = group(rec_list, 0, y, W - 2 * M, ROW_H);
-    lv_obj_set_user_data(row, (void *)(uintptr_t)lib[i].uid);
+// Build at most two visible rows per timer callback. Recipe data, ordering,
+// labels, and interaction callbacks remain unchanged.
+static lv_timer_t *recipe_list_timer = nullptr;
+static size_t recipe_list_index = 0;
+static int recipe_list_y = 0;
+
+static void recipe_list_build_step(lv_timer_t *timer) {
+  int scanned = 0;
+  while (recipe_list_index < lib.size() && scanned < 2) {
+    const PanelRecipe &p = lib[recipe_list_index++];
+    ++scanned;
+    if (seg_of(p) != seg) continue;
+    lv_obj_t *row = group(rec_list, 0, recipe_list_y, W - 2 * M, ROW_H);
+    lv_obj_set_user_data(row, (void *)(uintptr_t)p.uid);
     on_click(row, on_recipe_tile);
     pressable(row);
-    recipe_tile(row, 0, (ROW_H - TILE) / 2, TILE, TILE, lib[i], false);
-    lv_obj_t *n = text(row, lib[i].r.name, &inter_20b, hex(TEXT));
+    recipe_tile(row, 0, (ROW_H - TILE) / 2, TILE, TILE, p, false);
+    lv_obj_t *n = text(row, p.r.name, &inter_20b, hex(TEXT));
     lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
     lv_obj_set_width(n, W - 2 * M - TILE - 80);
     lv_obj_set_pos(n, TILE + 20, 18);
     char buf[64];
-    recipe_line(lib[i].r, buf, sizeof buf);
+    recipe_line(p.r, buf, sizeof buf);
     lv_obj_t *s = text(row, buf, &inter_16, hex(MUTED));
     lv_obj_set_pos(s, TILE + 20, 48);
     lv_obj_t *chev = text(row, LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
     lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -4, 0);
-    if (lib[i].dirty && lib[i].kind != KIND_SEED && cloud::state() == cloud::Acct::SignedIn) {
+    if (p.dirty && p.kind != KIND_SEED && cloud::state() == cloud::Acct::SignedIn) {
       lv_obj_t *d = text(row, "Not saved to account", &inter_14, hex(0xE0A458));
       lv_obj_align(d, LV_ALIGN_RIGHT_MID, -28, 0);
     }
-    y += ROW_H + 8;
+    recipe_list_y += ROW_H + 8;
   }
-  if (y == 0) {
-    lv_obj_t *e = text(rec_list, seg == 1 ? "Recipes saved from share links appear here." :
-                                 seg == 0 ? "Sign in under Settings to bring in your recipes." : "",
-                       &inter_20, hex(MUTED));
-    lv_obj_set_pos(e, 4, 16);
+  if (recipe_list_index >= lib.size()) {
+    if (recipe_list_y == 0) {
+      lv_obj_t *e = text(rec_list, seg == 1 ? "Recipes saved from share links appear here." :
+                                   seg == 0 ? "Sign in under Settings to bring in your recipes." : "",
+                         &inter_20, hex(MUTED));
+      lv_obj_set_pos(e, 4, 16);
+    }
+    recipe_list_timer = nullptr;
+    lv_timer_del(timer);
   }
+}
+
+void build_recipe_list() {
+  if (recipe_list_timer) {
+    lv_timer_del(recipe_list_timer);
+    recipe_list_timer = nullptr;
+  }
+  lv_obj_clean(rec_list);
+  recipe_list_index = 0;
+  recipe_list_y = 0;
+  recipe_list_timer = lv_timer_create(recipe_list_build_step, 20, nullptr);
 }
 
 void set_seg(int s) {
@@ -660,7 +911,8 @@ net::Wifi last_wifi = (net::Wifi)255;
 // A titled group of rows (iOS-style inset list).
 lv_obj_t *section(lv_obj_t *parent, const char *title, int x, int y, int w, int rows, int row_h) {
   lv_obj_t *t = text(parent, title, &inter_14, hex(MUTED));
-  lv_obj_set_pos(t, x + 4, y);
+  if (ui_language == 1) lv_obj_align(t, LV_ALIGN_TOP_RIGHT, -x - 4, y);
+  else lv_obj_set_pos(t, x + 4, y);
   return box(parent, x, y + 24, w, rows * row_h, 0x1C1C1E, R_SM);
 }
 
@@ -670,11 +922,14 @@ lv_obj_t *row(lv_obj_t *card, int i, int h, const char *label, lv_obj_t **value_
   lv_obj_t *r = group(card, 0, i * h, w, h);
   if (i > 0) box(r, 16, 0, w - 16, 1, HAIRLINE, 0);
   lv_obj_t *l = text(r, label, &inter_20, hex(TEXT));
-  lv_obj_align(l, LV_ALIGN_LEFT_MID, 16, 0);
+  lv_obj_align(l, ui_language == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID,
+               ui_language == 1 ? -16 : 16, 0);
   int right = -16;
   if (cb) {
-    lv_obj_t *ch = text(r, LV_SYMBOL_RIGHT, &lv_font_montserrat_16, hex(0x48484A));
-    lv_obj_align(ch, LV_ALIGN_RIGHT_MID, -16, 0);
+    lv_obj_t *ch = text(r, ui_language == 1 ? LV_SYMBOL_LEFT : LV_SYMBOL_RIGHT,
+                        &lv_font_montserrat_16, hex(0x48484A));
+    lv_obj_align(ch, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+                 ui_language == 1 ? 16 : -16, 0);
     right = -40;
     on_click(r, cb);
     lv_obj_set_style_bg_color(r, hex(0x2C2C2E), LV_STATE_PRESSED);
@@ -686,7 +941,8 @@ lv_obj_t *row(lv_obj_t *card, int i, int h, const char *label, lv_obj_t **value_
     lv_obj_update_layout(l);
     lv_obj_set_width(*value_out, w - 16 - lv_obj_get_width(l) - 24 + right);  // all the space the label leaves
     lv_obj_set_style_text_align(*value_out, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(*value_out, LV_ALIGN_RIGHT_MID, right, 0);
+    lv_obj_align(*value_out, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+                 ui_language == 1 ? 16 : right, 0);
   }
   return r;
 }
@@ -694,7 +950,8 @@ lv_obj_t *row(lv_obj_t *card, int i, int h, const char *label, lv_obj_t **value_
 lv_obj_t *toggle(lv_obj_t *row_obj, bool on, lv_event_cb_t cb) {
   lv_obj_t *s = lv_switch_create(row_obj);
   lv_obj_set_size(s, 56, 32);
-  lv_obj_align(s, LV_ALIGN_RIGHT_MID, -16, 0);
+  lv_obj_align(s, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+               ui_language == 1 ? 16 : -16, 0);
   lv_obj_set_style_bg_color(s, hex(0x39393D), LV_PART_MAIN);
   lv_obj_set_style_bg_color(s, hex(GREEN), LV_PART_INDICATOR | LV_STATE_CHECKED);
   lv_obj_set_style_bg_color(s, hex(0xFFFFFF), LV_PART_KNOB);
@@ -709,7 +966,8 @@ lv_obj_t *dropdown(lv_obj_t *row_obj, const char *options, lv_event_cb_t cb) {
   lv_obj_t *d = lv_dropdown_create(row_obj);
   lv_dropdown_set_options_static(d, options);
   lv_obj_set_size(d, 140, 38);
-  lv_obj_align(d, LV_ALIGN_RIGHT_MID, -12, 0);
+  lv_obj_align(d, ui_language == 1 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID,
+               ui_language == 1 ? 12 : -12, 0);
   lv_obj_set_style_bg_color(d, hex(0x2C2C2E), 0);
   lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(d, 0, 0);
@@ -761,11 +1019,16 @@ void open_update(lv_event_t * = nullptr);
 void back_to_settings(lv_event_t *) { load(scr_home, Anim::PopRight); }
 
 void build_settings_page(lv_obj_t *page) {
-  lv_obj_t *t = text(page, "Settings", &inter_34b, hex(TEXT));
+  // All settings fit in the fixed area above the persistent bottom tab bar.
+  // Keep the page non-scrollable; no hidden ABOUT section remains.
+  lv_obj_remove_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *content = box(page, 0, 0, W, H - TABBAR_H, BG, 0);
+  lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *t = text(content, "Settings", &inter_34b, hex(TEXT));
   lv_obj_set_pos(t, M, SB + 2);
   const int rh = 52, cw = (W - 2 * M - G) / 2, y0 = 84, x2 = M + cw + G;
 
-  lv_obj_t *c1 = section(page, "CONNECTION", M, y0, cw, 4, rh);
+  lv_obj_t *c1 = section(content, "CONNECTION", M, y0, cw, 5, rh);
   row(c1, 0, rh, "Wi-Fi", &st_wifi_val, open_wifi);
   row(c1, 1, rh, "Software update", &st_ver_val, open_update);
   row(c1, 2, rh, "xBloom account", &st_acc_val, open_account);
@@ -777,9 +1040,11 @@ void build_settings_page(lv_obj_t *page) {
   });
   st_sync_val = text(rs, "", &inter_16, hex(MUTED));
   lv_obj_align(st_sync_val, LV_ALIGN_RIGHT_MID, -(16 + 120 + 12), 0);
+  row(c1, 4, rh, "Machine", &st_machine_val, nullptr);
+  set_text(st_machine_val, "Not connected");
   set_text(st_ver_val, FW_VERSION);
 
-  lv_obj_t *c2 = section(page, "SCREEN", x2, y0, cw, 4, rh);
+  lv_obj_t *c2 = section(content, "SCREEN", x2, y0, cw, 5, rh);
   lv_obj_t *r1 = row(c2, 0, rh, "Clock when idle", nullptr, nullptr);
   sw_clock = toggle(r1, net::pref_clock(), [](lv_event_t *e) {
     net::set_pref_clock(lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED));
@@ -790,18 +1055,21 @@ void build_settings_page(lv_obj_t *page) {
     net::set_pref_sleep_min(opts[lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 5]);
   });
   lv_obj_t *rcc = row(c2, 2, rh, "Clock colour", nullptr, nullptr);
-  st_ccolor_dd = dropdown(rcc, "White\nBlue\nBrown", [](lv_event_t *e) {
+  st_ccolor_dd = dropdown(rcc, tr("White\nBlue\nBrown"), [](lv_event_t *e) {
     net::set_pref_clock_color(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) % 3);
   });
   lv_obj_t *r2 = row(c2, 3, rh, "Off at night (11 PM-6 AM)", nullptr, nullptr);
   sw_night = toggle(r2, net::pref_night_off(), [](lv_event_t *e) {
     net::set_pref_night_off(lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED));
   });
+  lv_obj_t *rl = row(c2, 4, rh, "Language", nullptr, nullptr);
+  language_dd = dropdown(rl, "ENGLISH\nARABIC", [](lv_event_t *e) {
+    save_language(lv_dropdown_get_selected((lv_obj_t *)lv_event_get_target(e)) == 1 ? 1 : 0);
+    show_toast("Restart the panel to apply language.");
+  });
+  lv_dropdown_set_selected(language_dd, ui_language);
   refresh_screen_prefs();
 
-  lv_obj_t *c3 = section(page, "ABOUT", M, y0 + 24 + 4 * rh + G, cw, 1, rh);
-  row(c3, 0, rh, "Machine", &st_machine_val, nullptr);
-  set_text(st_machine_val, "Not connected");
 }
 
 void format_clock(const struct tm &t, char *hm, size_t n);
@@ -822,7 +1090,8 @@ void refresh_sync_row() {
   localtime_r(&ls, &t);
   char hm[12], b[24];
   format_clock(t, hm, sizeof hm);
-  snprintf(b, sizeof b, "Synced %s", hm);
+  if (ui_language) snprintf(b, sizeof b, "تمت المزامنة %s", hm);
+  else snprintf(b, sizeof b, "Synced %s", hm);
   set_text(st_sync_val, b);
 }
 
@@ -939,19 +1208,171 @@ void open_wifi(lv_event_t *) {
 // ---- text entry (keyboard screen): Wi-Fi password, recipe name, account sign-in ----
 typedef void (*TextDone)(const char *text);
 TextDone te_done = nullptr;
+bool te_allow_arabic = true;
+bool te_input_arabic = false;
+bool te_secret = false;
+bool te_secret_visible = false;
+char te_raw[256] = {0};
+size_t te_cursor = 0;  // UTF-8 byte offset in te_raw
+int te_max_len = 63;
 lv_obj_t *te_back_to = nullptr, *te_show_btn, *te_action_lbl;
+lv_obj_t *te_keyboard = nullptr;
 
-void te_submit(lv_event_t *) {
-  char buf[96];
-  strlcpy(buf, lv_textarea_get_text(pw_ta), sizeof buf);
-  if (te_done) te_done(buf);
+size_t te_utf8_next(const char *s, size_t pos) { return panel_text::utf8_next(s, pos); }
+size_t te_utf8_prev(const char *s, size_t pos) { return panel_text::utf8_prev(s, pos); }
+int te_utf8_count(const char *s) { return panel_text::utf8_count(s); }
+size_t te_byte_at_char(const char *s, int target) {
+  size_t i = 0;
+  while (s[i] && target-- > 0) i = te_utf8_next(s, i);
+  return i;
+}
+int te_display_cursor() {
+  return panel_text::display_cursor(te_raw, te_cursor, te_secret && !te_secret_visible);
+}
+void te_render() {
+  char display[256];
+  if (te_secret && !te_secret_visible) {
+    const int n = te_utf8_count(te_raw);
+    const int limit = n < (int)sizeof(display) - 1 ? n : (int)sizeof(display) - 1;
+    memset(display, '*', (size_t)limit);
+    display[limit] = '\0';
+  } else {
+    strlcpy(display, te_raw, sizeof(display));
+  }
+  lv_textarea_set_text(pw_ta, display);
+  lv_textarea_set_cursor_pos(pw_ta, te_display_cursor());
+}
+bool te_insert(const char *value) {
+  if (!value || !*value) return false;
+  const int add = te_utf8_count(value);
+  if (te_utf8_count(te_raw) + add > te_max_len) return false;
+  const size_t n = strlen(value), used = strlen(te_raw);
+  if (used + n >= sizeof(te_raw)) return false;
+  memmove(te_raw + te_cursor + n, te_raw + te_cursor, used - te_cursor + 1);
+  memcpy(te_raw + te_cursor, value, n);
+  te_cursor += n;
+  te_render();
+  return true;
+}
+void te_backspace() {
+  if (!te_cursor) return;
+  const size_t prev = te_utf8_prev(te_raw, te_cursor);
+  memmove(te_raw + prev, te_raw + te_cursor, strlen(te_raw + te_cursor) + 1);
+  te_cursor = prev;
+  te_render();
+}
+void te_move_cursor(bool right) {
+  if (right) {
+    if (te_raw[te_cursor]) te_cursor = te_utf8_next(te_raw, te_cursor);
+  } else {
+    te_cursor = te_utf8_prev(te_raw, te_cursor);
+  }
+  te_render();
 }
 
+// Keyboard maps keep the existing screen layout and labels.
+static const char *english_lower_map[] = {
+  "1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "DEL", "\n",
+  "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", "ENTER", "\n",
+  "_", "-", "z", "x", "c", "v", "b", "n", "m", ".", ",", ":", "\n",
+  "CANCEL", "AR", "LEFT", " ", "RIGHT", "JOIN", ""
+};
+static const lv_buttonmatrix_ctrl_t english_lower_ctrl[] = {
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, 4,4,4,4,4,4,4,4,4,4,7,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 6, 3,3,3,3,3,3,3,3,3,7,
+  1,1,1,1,1,1,1,1,1,1,1,1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+  2,6,2,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+};
+static const char *english_upper_map[] = {
+  "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "DEL", "\n",
+  "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", "ENTER", "\n",
+  "_", "-", "Z", "X", "C", "V", "B", "N", "M", ".", ",", ":", "\n",
+  "CANCEL", "AR", "LEFT", " ", "RIGHT", "JOIN", ""
+};
+static const lv_buttonmatrix_ctrl_t english_upper_ctrl[] = {
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5, 4,4,4,4,4,4,4,4,4,4,7,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 6, 3,3,3,3,3,3,3,3,3,7,
+  1,1,1,1,1,1,1,1,1,1,1,1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+  2,6,2,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+};
+static const char *english_special_map[] = {
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\n",
+  "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
+  "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
+  "CANCEL", "AR", "LEFT", " ", "RIGHT", "JOIN", ""
+};
+static const lv_buttonmatrix_ctrl_t english_special_ctrl[] = {
+  1,1,1,1,1,1,1,1,1,1,2,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, 1,1,1,1,1,1,1,1,1,1,1,
+  1,1,1,1,1,1,1,1,1,1,1,1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+  2,6,2,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+};
+static const char *arabic_special_map[] = {
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "DEL", "\n",
+  "AR", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
+  "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
+  "CANCEL", "EN", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
+};
+static const lv_buttonmatrix_ctrl_t arabic_special_ctrl[] = {
+  1,1,1,1,1,1,1,1,1,1,2,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, 1,1,1,1,1,1,1,1,1,1,1,
+  1,1,1,1,1,1,1,1,1,1,1,1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+  2,6,2,3,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+};
+static const char *arabic_keyboard_map[] = {
+  "1#", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "DEL", "\n",
+  "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", "DEL", "\n",
+  "ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د", "أ", "إ", "ئ", "\n",
+  "CANCEL", "EN", "LEFT", " ", "RIGHT", "ENTER", "JOIN", ""
+};
+static const lv_buttonmatrix_ctrl_t arabic_keyboard_ctrl_map[] = {
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 5,
+  4,4,4,4,4,4,4,4,4,4,4,7,
+  4,4,4,4,4,4,4,4,4,4,4,7,
+  1,1,1,1,1,1,1,1,1,1,1,1,1,
+  LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2, LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2,
+  2,6,2,3,LV_KEYBOARD_CTRL_BUTTON_FLAGS | 2
+};
+void update_text_entry_direction(bool arabic) {
+  lv_obj_set_style_base_dir(pw_ta, arabic ? LV_BASE_DIR_RTL : LV_BASE_DIR_LTR, 0);
+  lv_obj_set_style_text_align(pw_ta, arabic ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+  lv_obj_set_style_text_font(pw_ta, arabic ? &font_cairo_arabic_20 : &inter_20, 0);
+}
+void set_keyboard_language(bool arabic) {
+  if (!te_keyboard || !pw_ta) return;
+  arabic = arabic && te_allow_arabic;
+  te_input_arabic = arabic;
+  if (arabic) {
+    lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC);
+    lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_TEXT_ARABIC,
+                        arabic_keyboard_map, arabic_keyboard_ctrl_map);
+    lv_obj_set_style_text_font(te_keyboard, &font_cairo_arabic_20, LV_PART_ITEMS);
+  } else {
+    lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
+    lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER,
+                        english_lower_map, english_lower_ctrl);
+    lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_TEXT_UPPER,
+                        english_upper_map, english_upper_ctrl);
+    lv_keyboard_set_map(te_keyboard, LV_KEYBOARD_MODE_SPECIAL,
+                        english_special_map, english_special_ctrl);
+    lv_obj_set_style_text_font(te_keyboard, &inter_20, LV_PART_ITEMS);
+  }
+  update_text_entry_direction(arabic);
+  te_render();
+}
+void te_submit(lv_event_t *) {
+  if (te_done) te_done(te_raw);
+}
 void build_text_entry() {
   scr_pass = new_screen(BG);
   sub_header(scr_pass, "", [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, &pw_title);
   pw_ta = lv_textarea_create(scr_pass);
   lv_textarea_set_one_line(pw_ta, true);
+  lv_textarea_set_cursor_click_pos(pw_ta, false);
   lv_obj_set_pos(pw_ta, M, 100);
   lv_obj_set_style_text_font(pw_ta, &inter_20, 0);
   set_text_color(pw_ta, hex(TEXT), 0);
@@ -965,57 +1386,103 @@ void build_text_entry() {
   lv_obj_add_state(pw_ta, LV_STATE_FOCUSED);
 
   te_show_btn = pill(scr_pass, W - M - 2 * 120 - 12, 100, 120, 56, "Show", 0x2C2C2E, TEXT, [](lv_event_t *) {
-    const bool hidden = lv_textarea_get_password_mode(pw_ta);
-    lv_textarea_set_password_mode(pw_ta, !hidden);
-    set_text(pw_show_lbl, hidden ? "Hide" : "Show");
+    te_secret_visible = !te_secret_visible;
+    te_render();
+    set_text(pw_show_lbl, te_secret_visible ? "Hide" : "Show");
   });
   pw_show_lbl = lv_obj_get_child(te_show_btn, 0);
   lv_obj_t *act = pill(scr_pass, W - M - 120, 100, 120, 56, "Join", 0xFFFFFF, 0x000000, te_submit);
   te_action_lbl = lv_obj_get_child(act, 0);
 
-  lv_obj_t *kb = lv_keyboard_create(scr_pass);
-  lv_obj_set_size(kb, W, H - 176);
-  lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
-  lv_keyboard_set_textarea(kb, pw_ta);
-  lv_obj_set_style_bg_color(kb, hex(0x1C1C1E), 0);
-  lv_obj_set_style_border_width(kb, 0, 0);
-  lv_obj_set_style_pad_all(kb, 8, 0);
-  lv_obj_set_style_pad_gap(kb, 8, 0);
-  lv_obj_set_style_bg_color(kb, hex(0x3A3A3C), LV_PART_ITEMS);
-  lv_obj_set_style_bg_color(kb, hex(0x5A5A5E), LV_PART_ITEMS | LV_STATE_PRESSED);
-  lv_obj_set_style_bg_color(kb, hex(0x2A2A2C), LV_PART_ITEMS | LV_STATE_CHECKED);
-  set_text_color(kb, hex(TEXT), LV_PART_ITEMS);
-  set_text_color(kb, hex(TEXT), LV_PART_ITEMS | LV_STATE_CHECKED);
-  lv_obj_set_style_text_opa(kb, LV_OPA_COVER, LV_PART_ITEMS | LV_STATE_CHECKED);
-  lv_obj_set_style_text_font(kb, &lv_font_montserrat_20, LV_PART_ITEMS);
-  lv_obj_set_style_radius(kb, 8, LV_PART_ITEMS);
-  lv_obj_set_style_border_width(kb, 0, LV_PART_ITEMS);
-  lv_obj_set_style_shadow_width(kb, 0, LV_PART_ITEMS);
-  lv_obj_add_event_cb(kb, te_submit, LV_EVENT_READY, nullptr);  // the keyboard's check key
-  lv_obj_add_event_cb(kb, [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, LV_EVENT_CANCEL, nullptr);
+  te_keyboard = lv_keyboard_create(scr_pass);
+  lv_obj_set_size(te_keyboard, W, H - 204);
+  lv_obj_align(te_keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_keyboard_set_mode(te_keyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x1C1C1E), 0);
+  lv_obj_set_style_border_width(te_keyboard, 0, 0);
+  lv_obj_set_style_pad_all(te_keyboard, 8, 0);
+  lv_obj_set_style_pad_gap(te_keyboard, 8, 0);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x3A3A3C), LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x5A5A5E), LV_PART_ITEMS | LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(te_keyboard, hex(0x2A2A2C), LV_PART_ITEMS | LV_STATE_CHECKED);
+  set_text_color(te_keyboard, hex(TEXT), LV_PART_ITEMS);
+  set_text_color(te_keyboard, hex(TEXT), LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_text_opa(te_keyboard, LV_OPA_COVER, LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_text_font(te_keyboard, &inter_20, LV_PART_ITEMS);
+  lv_obj_set_style_radius(te_keyboard, 8, LV_PART_ITEMS);
+  lv_obj_set_style_border_width(te_keyboard, 0, LV_PART_ITEMS);
+  lv_obj_set_style_shadow_width(te_keyboard, 0, LV_PART_ITEMS);
+  lv_obj_remove_event_cb(te_keyboard, lv_keyboard_def_event_cb);
+  lv_obj_add_event_cb(te_keyboard, te_submit, LV_EVENT_READY, nullptr);
+  lv_obj_add_event_cb(te_keyboard, [](lv_event_t *e) {
+    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+    lv_obj_t *kb = (lv_obj_t *)lv_event_get_target(e);
+    const uint32_t id = lv_buttonmatrix_get_selected_button(kb);
+    const char *key = lv_buttonmatrix_get_button_text(kb, id);
+    if (!key) return;
+    if (strcmp(key, "EN") == 0) { set_keyboard_language(false); return; }
+    if (strcmp(key, "AR") == 0) { if (te_allow_arabic) set_keyboard_language(true); return; }
+    if (strcmp(key, "ABC") == 0) {
+      lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_UPPER);
+      lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, english_upper_map, english_upper_ctrl);
+      return;
+    }
+    // Both "abc" labels (uppercase return and symbols return) go back to
+    // the English lowercase layout.
+    if (strcmp(key, "abc") == 0) {
+      lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+      lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_LOWER, english_lower_map, english_lower_ctrl);
+      return;
+    }
+    if (strcmp(key, "1#") == 0) {
+      lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_SPECIAL);
+      if (te_input_arabic)
+        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, arabic_special_map, arabic_special_ctrl);
+      else
+        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, english_special_map, english_special_ctrl);
+      return;
+    }
+    if (strcmp(key, "DEL") == 0) { te_backspace(); return; }
+    if (strcmp(key, "LEFT") == 0) { te_move_cursor(false); return; }
+    if (strcmp(key, "RIGHT") == 0) { te_move_cursor(true); return; }
+    if (strcmp(key, "CANCEL") == 0) { lv_obj_send_event(kb, LV_EVENT_CANCEL, nullptr); return; }
+    if (strcmp(key, "JOIN") == 0 || strcmp(key, "ENTER") == 0) {
+      lv_obj_send_event(kb, LV_EVENT_READY, nullptr);
+      return;
+    }
+    te_insert(key);
+  }, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_add_event_cb(te_keyboard, [](lv_event_t *) { load(te_back_to, Anim::PopRight); }, LV_EVENT_CANCEL, nullptr);
 }
-
 void open_text_entry(const char *title, const char *initial, const char *placeholder, bool secret,
-                     const char *action, lv_obj_t *back_to, TextDone done, int max_len = 63) {
+                     const char *action, lv_obj_t *back_to, TextDone done, int max_len = 63,
+                     bool allow_arabic = true) {
+  te_allow_arabic = allow_arabic;
+  te_secret = secret;
+  te_secret_visible = false;
+  te_max_len = max_len > 0 && max_len < 63 ? max_len : 63;
+  strlcpy(te_raw, initial ? initial : "", sizeof(te_raw));
+  te_cursor = strlen(te_raw);
   set_text(pw_title, title);
-  lv_textarea_set_max_length(pw_ta, max_len);
-  lv_textarea_set_text(pw_ta, initial);
-  lv_textarea_set_placeholder_text(pw_ta, placeholder);
-  lv_textarea_set_password_mode(pw_ta, secret);
+  lv_textarea_set_max_length(pw_ta, 0);
+  lv_textarea_set_text(pw_ta, "");
+  lv_textarea_set_placeholder_text(pw_ta, tr(placeholder));
+  lv_textarea_set_password_mode(pw_ta, false);
   set_text(pw_show_lbl, "Show");
   set_text(te_action_lbl, action);
   show(te_show_btn, secret);
   lv_obj_set_size(pw_ta, W - 2 * M - (secret ? 2 : 1) * (120 + 12), 56);
   te_back_to = back_to;
   te_done = done;
+  set_keyboard_language(ui_language == 1);
+  te_render();
   load(scr_pass, Anim::PushLeft);
 }
-
 void open_password(const char *ssid) {
   strlcpy(pw_ssid, ssid, sizeof pw_ssid);
   char buf[64];
   snprintf(buf, sizeof buf, "Join \"%s\"", ssid);
-  open_text_entry(buf, "", "Password", true, "Join", scr_wifi, [](const char *t) {
+  open_text_entry(buf, "", "", true, "Join", scr_wifi, [](const char *t) {
     net::join(pw_ssid, t);
     refresh_wifi_status();
     load(scr_wifi, Anim::PopRight);
@@ -1108,6 +1575,13 @@ void refresh_net() {
   set_text_color(sb_wifi, hex(s == net::Wifi::Connected ? TEXT : MUTED), 0);
   struct tm t;
   if (net::local_time(&t)) {
+    static bool first_valid_time_logged = false;
+    if (!first_valid_time_logged) {
+      first_valid_time_logged = true;
+      const bool clock_overlay_visible = clock_layer && !lv_obj_has_flag(clock_layer, LV_OBJ_FLAG_HIDDEN);
+      Serial.printf("[clock-diag] first_valid_time elapsed_ms=%lu clock_overlay_visible=%u\n",
+                    (unsigned long)millis(), clock_overlay_visible ? 1U : 0U);
+    }
     char hm[12];
     format_clock(t, hm, sizeof hm);
     set_text(sb_clock, hm);
@@ -1436,8 +1910,8 @@ void refresh_detail() {
 void on_start(lv_event_t *) {
   if (link != LinkState::Connected) return show_toast("Not connected to the xBloom");
   if (active == cur) {
-    if (flow == Flow::Brewing) post(BleCmdType::Pause);
-    else if (flow == Flow::Paused) post(BleCmdType::Resume);
+    if (flow == Flow::Brewing && !post(BleCmdType::Pause)) show_toast("Bluetooth command queue is busy");
+    else if (flow == Flow::Paused && !post(BleCmdType::Resume)) show_toast("Bluetooth command queue is busy");
     else if (flow == Flow::Loaded) show(modal, true);
     return;
   }
@@ -1506,8 +1980,10 @@ void build_grinder() {
   round_button(scr_grinder, MOD_RIGHT_X + (MOD_RIGHT_W - d) / 2, MOD_TOP + (MOD_BOTTOM - MOD_TOP - d) / 2, d,
                LV_SYMBOL_PLAY, &lv_font_montserrat_28, &gr_play_icon, [](lv_event_t *) {
                  if (link != LinkState::Connected) return show_toast("Not connected to the xBloom");
-                 grinding = !grinding;
-                 post(grinding ? BleCmdType::GrinderStart : BleCmdType::GrinderStop, g_size, g_rpm);
+                 const bool start = !grinding;
+                 if (!post(start ? BleCmdType::GrinderStart : BleCmdType::GrinderStop, g_size, g_rpm))
+                   return show_toast("Bluetooth command queue is busy");
+                 grinding = start;
                  set_text(gr_play_icon, grinding ? LV_SYMBOL_STOP : LV_SYMBOL_PLAY);
                });
 }
@@ -1520,8 +1996,11 @@ void set_pattern(uint8_t p, bool send) {
   const uint8_t order[3] = {xb::PAT_CENTERED, xb::PAT_CIRCULAR, xb::PAT_SPIRAL};
   for (int i = 0; i < 3; ++i) {
     const bool on = order[i] == p;
-    lv_obj_set_style_bg_color(pat_btn[i], hex(on ? BREWER_SEL : SURFACE), 0);
-    set_text_color(lv_obj_get_child(pat_btn[i], 1), hex(on ? BREWER_FG : 0xBBBBBB), 0);
+    // Guard LVGL handles: a failed object allocation must not panic the UI task.
+    if (pat_btn[i] && lv_obj_is_valid(pat_btn[i]))
+      lv_obj_set_style_bg_color(pat_btn[i], hex(on ? BREWER_SEL : SURFACE), 0);
+    if (pat_lbl[i] && lv_obj_is_valid(pat_lbl[i]))
+      set_text_color(pat_lbl[i], hex(on ? BREWER_FG : 0xBBBBBB), 0);
   }
   if (send) post(BleCmdType::BrewerPattern, xb::pattern_to_byte(p));
 }
@@ -1557,8 +2036,8 @@ void build_brewer() {
     pat_btn[i] = option_button(scr_brewer, MOD_RIGHT_X, MOD_TOP + i * (bh + bgap), MOD_RIGHT_W, bh);
     lv_obj_t *ic = pattern_icon(pat_btn[i], order[i], 28, hex(0xDDDDDD));
     lv_obj_align(ic, LV_ALIGN_LEFT_MID, 16, 0);
-    lv_obj_t *l = text(pat_btn[i], names[i], &inter_20b, hex(0xBBBBBB));
-    lv_obj_align(l, LV_ALIGN_LEFT_MID, 58, 0);
+    pat_lbl[i] = text(pat_btn[i], names[i], &inter_20b, hex(0xBBBBBB));
+    lv_obj_align(pat_lbl[i], LV_ALIGN_LEFT_MID, 58, 0);
     on_click(pat_btn[i], [](lv_event_t *e) { set_pattern((uint8_t)(intptr_t)lv_event_get_user_data(e), true); },
              (void *)(intptr_t)order[i]);
   }
@@ -1567,14 +2046,14 @@ void build_brewer() {
   round_button(scr_brewer, MOD_RIGHT_X + (MOD_RIGHT_W - d) / 2, MOD_BOTTOM - d, d, LV_SYMBOL_PLAY,
                &lv_font_montserrat_28, &br_play_icon, [](lv_event_t *) {
                  if (link != LinkState::Connected) return show_toast("Not connected to the xBloom");
-                 pouring = !pouring;
-                 if (pouring) {
-                   pour_start_ms = millis();
-                   post(BleCmdType::BrewerStart, xb::pattern_to_byte(b_pattern), 0, b_flow, b_volume,
-                        xb::temp_display_to_wire(b_temp));
-                 } else {
-                   post(BleCmdType::BrewerStop);
-                 }
+                 const bool start = !pouring;
+                 const bool queued = start
+                     ? post(BleCmdType::BrewerStart, xb::pattern_to_byte(b_pattern), 0, b_flow, b_volume,
+                            xb::temp_display_to_wire(b_temp))
+                     : post(BleCmdType::BrewerStop);
+                 if (!queued) return show_toast("Bluetooth command queue is busy");
+                 if (start) pour_start_ms = millis();
+                 pouring = start;
                  set_text(br_play_icon, pouring ? LV_SYMBOL_STOP : LV_SYMBOL_PLAY);
                });
 }
@@ -1650,13 +2129,74 @@ void build_scale() {
 // ============================================================================
 const char *LIB_FILE = "/recipes.json";
 
+// A one-slot queue keeps only the newest immutable cache snapshot waiting for
+// flash. A snapshot already being written is owned by the worker; replacing a
+// queued snapshot cannot race with serialization or mutate the live library.
+struct SaveJob {
+  std::string *data = nullptr;
+  uint32_t queued_us = 0;
+  uint32_t serialize_us = 0;
+};
+QueueHandle_t save_queue = nullptr;
+
+void save_task(void *) {
+  SaveJob job;
+  for (;;) {
+    if (xQueueReceive(save_queue, &job, portMAX_DELAY) != pdTRUE || !job.data) continue;
+    const uint32_t queue_us = micros() - job.queued_us;
+    const uint32_t write_started_us = micros();
+    const bool ok = storage::write(LIB_FILE, *job.data);
+    const uint32_t write_us = micros() - write_started_us;
+    const size_t bytes = job.data->size();
+    const uint32_t total_us = job.serialize_us + queue_us + write_us;
+    Serial.printf("[lib-save-bg] bytes=%u serialize_ms=%u queue_ms=%u write_ms=%u total_ms=%u ok=%u\n",
+                  (unsigned)bytes, (unsigned)(job.serialize_us / 1000),
+                  (unsigned)(queue_us / 1000), (unsigned)(write_us / 1000),
+                  (unsigned)(total_us / 1000), ok ? 1u : 0u);
+    if (!ok) Serial.println("[lib] background save failed");
+    delete job.data;
+    job.data = nullptr;
+  }
+}
+
 void assign_uid(PanelRecipe &p) {
   if (!p.uid) p.uid = next_uid++;
   else if (p.uid >= next_uid) next_uid = p.uid + 1;
 }
 
 void save_lib() {
-  if (!storage::write(LIB_FILE, library::to_cache_json(lib))) Serial.println("[lib] save failed");
+  // Serialize a stable copy on the UI task, then let the storage worker do
+  // the slow LittleFS transaction without waiting inside cloud/UI event handling.
+  const uint32_t serialize_started_us = micros();
+  auto *snapshot = new std::string(library::to_cache_json(lib));
+  const uint32_t serialize_us = micros() - serialize_started_us;
+
+  if (!save_queue) {
+    // Preserve persistence if the worker could not be started.
+    const uint32_t write_started_us = micros();
+    const bool ok = storage::write(LIB_FILE, *snapshot);
+    const uint32_t write_us = micros() - write_started_us;
+    Serial.printf("[lib-save-fallback] bytes=%u serialize_ms=%u write_ms=%u ok=%u\n",
+                  (unsigned)snapshot->size(), (unsigned)(serialize_us / 1000),
+                  (unsigned)(write_us / 1000), ok ? 1u : 0u);
+    delete snapshot;
+    return;
+  }
+
+  SaveJob job;
+  job.data = snapshot;
+  job.queued_us = micros();
+  job.serialize_us = serialize_us;
+
+  // Coalesce snapshots that have not started writing. The worker may already
+  // own an older snapshot; this latest one will be written immediately after it.
+  SaveJob stale;
+  if (xQueueReceive(save_queue, &stale, 0) == pdTRUE) delete stale.data;
+  if (xQueueSend(save_queue, &job, pdMS_TO_TICKS(50)) != pdTRUE) {
+    // Do not perform a second concurrent LittleFS write if the queue is busy.
+    Serial.println("[lib-save] background queue unavailable; latest snapshot not queued");
+    delete snapshot;
+  }
 }
 
 void load_lib() {
@@ -1700,6 +2240,12 @@ PanelRecipe *find_by_id(std::vector<PanelRecipe> &v, const char *id) {
 // The account is the source of truth, except for edits made on the panel that
 // haven't reached it yet (dirty): those win and are sent again.
 void merge_account(std::vector<PanelRecipe> &account) {
+  // Measure each synchronous stage of the cloud merge. The device log showed
+  // long display gaps at sync completion; this identifies whether matching,
+  // cloud re-queueing, flash persistence, or UI list rebuilding is responsible.
+  const uint32_t merge_started_us = micros();
+  uint32_t merge_build_us = 0, merge_push_us = 0, merge_save_us = 0;
+  uint32_t dirty_queued = 0;
   std::vector<PanelRecipe> out;
   std::vector<PanelRecipe> old = lib;
   for (PanelRecipe &c : account) {
@@ -1733,11 +2279,31 @@ void merge_account(std::vector<PanelRecipe> &account) {
     if (o.kind == KIND_STARTER) out.push_back(o);
   for (PanelRecipe &p : out) assign_uid(p);
   lib.swap(out);
-  for (const PanelRecipe &p : lib)
-    if (p.dirty && p.kind != KIND_STARTER && p.kind != KIND_SEED) cloud::push(p);
+  merge_build_us = micros() - merge_started_us;
+
+  const uint32_t push_started_us = micros();
+  for (const PanelRecipe &p : lib) {
+    if (p.dirty && p.kind != KIND_STARTER && p.kind != KIND_SEED) {
+      cloud::push(p);
+      ++dirty_queued;
+    }
+  }
+  merge_push_us = micros() - push_started_us;
+
+  const uint32_t save_started_us = micros();
   save_lib();
+  merge_save_us = micros() - save_started_us;
+
+  const uint32_t rebuild_started_us = micros();
   rebuild_lists();
   detail_follow_library();
+  const uint32_t rebuild_us = micros() - rebuild_started_us;
+  const uint32_t total_us = micros() - merge_started_us;
+  Serial.printf("[cloud-ui] recipes=%u dirty_queued=%u merge_ms=%u push_ms=%u save_ms=%u rebuild_ms=%u total_ms=%u\n",
+                (unsigned)lib.size(), (unsigned)dirty_queued,
+                (unsigned)(merge_build_us / 1000), (unsigned)(merge_push_us / 1000),
+                (unsigned)(merge_save_us / 1000), (unsigned)(rebuild_us / 1000),
+                (unsigned)(total_us / 1000));
 }
 
 // A recipe edited (or created) on the panel.
@@ -2120,10 +2686,16 @@ void refresh_account() {
     const time_t ls = cloud::last_sync();
     if (ls && localtime_r(&ls, &t)) {
       int h = t.tm_hour % 12;
-      snprintf(when, sizeof when, "at %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
+      if (ui_language) snprintf(when, sizeof when, "في %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "ص" : "م");
+      else snprintf(when, sizeof when, "at %d:%02d %s", h ? h : 12, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
     }
-    snprintf(buf, sizeof buf, "%d created  |  %d shared\nLast synced %s%s", mine, shared, when,
+    if (ui_language) {
+      snprintf(buf, sizeof buf, "%d منشأة  |  %d مشتركة\nآخر مزامنة %s%s", mine, shared, when,
+               cloud::busy() ? "  (جار المزامنة...)" : "");
+    } else {
+      snprintf(buf, sizeof buf, "%d created  |  %d shared\nLast synced %s%s", mine, shared, when,
              cloud::busy() ? "  (syncing...)" : "");
+    }
     set_text(ac_sub, buf);
     set_text(ac_primary_lbl, cloud::busy() ? "Syncing..." : "Sync now");
   } else {
@@ -2159,11 +2731,11 @@ void build_account() {
     if (net::state() != net::Wifi::Connected) return show_toast("Connect to Wi-Fi first (Settings > Wi-Fi)");
     open_text_entry("Email", cloud::email(), "you@example.com", false, "Next", scr_account, [](const char *t) {
       strlcpy(ac_email, t, sizeof ac_email);
-      open_text_entry("Password", "", "xBloom password", true, "Sign in", scr_account, [](const char *pw) {
+      open_text_entry("Password", "", "", true, "Sign in", scr_account, [](const char *pw) {
         cloud::sign_in(ac_email, pw);
         refresh_account();
         load(scr_account, Anim::PopRight);
-      });
+      }, 63, false);
     });
   });
   ac_primary_lbl = lv_obj_get_child(ac_primary, 0);
@@ -2256,10 +2828,8 @@ void set_link(LinkState s, const char *name) {
   lv_obj_update_layout(home_dot);
   lv_obj_set_x(home_status, lv_obj_get_x(home_dot) + 10 + 8);
   set_text_color(sb_bt, hex(ok ? TEXT : MUTED), 0);
-  if (!ok) {
-    if (flow != Flow::Idle) { flow = Flow::Idle; active = 0; dotfx::brew_hide(); intro_for = 0; }
-    grinding = pouring = false;
-  }
+  // A BLE disconnect is not evidence that the machine stopped. Keep the
+  // active recipe/module state until the machine reports a real end event.
   refresh_detail();
 }
 
@@ -2395,8 +2965,18 @@ void handle(const UiEvent &e) {
 // ============================================================================
 namespace ui {
 
+void set_label_text(void *label, const char *text) { set_text((lv_obj_t *)label, text); }
+
 void begin() {
   storage::begin();
+  save_queue = xQueueCreate(1, sizeof(SaveJob));
+  if (!save_queue ||
+      xTaskCreatePinnedToCore(save_task, "recipe-save", 4096, nullptr, 1, nullptr, 0) != pdPASS) {
+    if (save_queue) vQueueDelete(save_queue);
+    save_queue = nullptr;
+    Serial.println("[lib-save] background task unavailable; using synchronous fallback");
+  }
+  load_language();
   load_lib();
   build_home_screen();
   build_grinder();
@@ -2437,7 +3017,15 @@ void tick() {
   int n = 0;
   while (n++ < 24 && ble_link::poll(e)) handle(e);
   cloud::Event ce;
-  while (cloud::poll(ce)) handle_cloud(ce);
+  while (cloud::poll(ce)) {
+    const uint32_t event_started_us = micros();
+    handle_cloud(ce);
+    const uint32_t event_us = micros() - event_started_us;
+    if (ce.type == cloud::Ev::Synced || event_us >= 20000) {
+      Serial.printf("[cloud-ui-event] type=%u handle_ms=%u\n",
+                    (unsigned)ce.type, (unsigned)(event_us / 1000));
+    }
+  }
 
   static uint32_t last = 0;
   if (millis() - last > 200) {
@@ -2449,7 +3037,6 @@ void tick() {
     set_text(sc_timer, buf);
     if (lv_screen_active() == scr_detail && active == cur) refresh_detail();
     update_brew_scene();
-    check_idle_home();
     refresh_net();
     const cloud::Acct as = cloud::state();
     set_text(st_acc_val, as == cloud::Acct::SignedIn    ? cloud::email()
@@ -2464,28 +3051,8 @@ void tick() {
   }
 }
 
-// Nothing touched for 30 s and the machine idle: back to Home (xBloom tab).
-const uint32_t HOME_AFTER_MS = 30 * 1000;
-void go_home_idle() {
-  dotfx::finish_hide();
-  show(modal, false);
-  show(cf_layer, false);
-  show(toast, false);
-  lv_obj_t *s = lv_screen_active();
-  if (s == scr_grinder) grinder_back(nullptr);
-  else if (s == scr_brewer) brewer_back(nullptr);
-  else if (s == scr_scale) { post(BleCmdType::QuitScale); load(scr_home, Anim::None); }
-  else if (s == scr_update) { load(scr_home, Anim::None); }
-  else if (s != scr_home) load(scr_home, Anim::None);
-  set_tab(0);
-}
-void check_idle_home() {
-  if (busy() || dotfx::playing()) return;
-  if (lv_display_get_inactive_time(nullptr) < HOME_AFTER_MS) return;
-  const bool at_home = lv_screen_active() == scr_home && !lv_obj_has_flag(page_home, LV_OBJ_FLAG_HIDDEN);
-  if (at_home && !dotfx::finish_showing()) return;
-  go_home_idle();
-}
+// Idle power management is handled by main.cpp. Do not change application
+// navigation merely because the user pauses; keep the current page open.
 
 bool busy() {
   return flow != Flow::Idle || grinding || pouring || sw_running || net::update_state() == net::Upd::Receiving;

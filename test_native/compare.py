@@ -73,6 +73,15 @@ got = subprocess.run([exe, "asm"], input=inp, capture_output=True, text=True, ch
 got_sessions = [[l for l in s.split("\n") if l] for s in got.split("--\n")]
 ok = sum(1 for g, w in zip(got_sessions, sessions_want) if g == w)
 print(f"assembler: {ok}/{len(sessions_want)} sessions identical")
+
+# A complete frame with a damaged checksum must never reach the event decoder.
+bad = bytearray(nf(20501, struct.pack("<f", 12.5)))
+bad[-1] ^= 0x80
+bad_out = subprocess.run([exe, "asm"], input=bad.hex() + "\\n\\n", capture_output=True,
+                          text=True, check=True).stdout
+bad_crc_rejected = bad_out == "--\\n"
+print(f"assembler rejects bad CRC: {'yes' if bad_crc_rejected else 'NO'}")
+
 g = ble.packets_grind(36, 90)
 want = [g[0], g[1], g[2], ble.packet_brewer_set(1, 85), ble.build_brewer_standalone_frame(3.5, 250, 85, 0, 1),
         ble.packet_brewer_temp(92.5), ble.packet_brewer_pattern(2), ble.packet_scale_enter(), ble.packet_quit_grinder(),
@@ -82,4 +91,4 @@ got_mod = subprocess.run([exe, "mod"], capture_output=True, text=True, check=Tru
 mod_ok = sum(1 for a, b in zip(got_mod, want) if a == b.hex())
 print(f"module frames: {mod_ok}/{len(want)} identical")
 bad += len(want) - mod_ok
-sys.exit(0 if bad == 0 and ok == len(sessions_want) else 1)
+sys.exit(0 if bad == 0 and ok == len(sessions_want) and bad_crc_rejected else 1)

@@ -1,0 +1,187 @@
+name: CrowPanel Basic V3 firmware
+
+on:
+  push:
+    branches:
+      - fix/crowpanel-touch-navigation
+      - dev/crowpanel-basic-v3-stabilization
+      - feature/bilingual-ar-en
+      - work/build267-authorized-fixes
+      - fix/build308-user-notes
+      - experiment/elecrow-lovyangfx-framebuffer
+      - experiment/wifi-rgb-isolation
+      - experiment/lovyangfx-16mhz-wifi-restored
+      - fix/rgb-framebuffer-vsync-phase1
+      - fix/sync-display-responsiveness
+      - diagnostic/rgb-clock-vsync-phase1
+      - stable/3.3.1-basic-v3-tested
+  pull_request:
+    branches:
+      - fix/build308-user-notes
+      - main
+      - dev/crowpanel-basic-v3-stabilization
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    name: PlatformIO firmware build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Node.js for LVGL font conversion
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install font build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-dejavu-core fonts-noto-core
+          python -m pip install --upgrade "platformio==6.1.19" fonttools brotli
+
+      - name: Validate Noto Sans Arabic glyph coverage and generate LVGL fonts
+        run: python scripts/build_arabic_fonts.py
+
+      - name: Build CrowPanel Basic 5.0 V3.0
+        run: pio run -e crowpanel-basic-50-v3
+
+      - name: Verify effective ESP-IDF cache-line configuration
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+
+          build_dir = Path(".pio/build/crowpanel-basic-50-v3")
+          # PlatformIO stores the generated, fully merged configuration in the
+          # project root as sdkconfig.<environment>, not in the build directory.
+          config_path = Path("sdkconfig.crowpanel-basic-50-v3")
+          if not config_path.is_file():
+              # Keep explicit fallbacks for custom PlatformIO/ESP-IDF layouts.
+              fallbacks = [
+                  build_dir / "sdkconfig",
+                  Path("sdkconfig"),
+              ]
+              config_path = next((p for p in fallbacks if p.is_file()), None)
+          if config_path is None or not config_path.is_file():
+              discovered = sorted(
+                  str(p) for p in Path(".").glob("sdkconfig*")
+                  if p.is_file() and "defaults" not in p.name
+              )
+              discovered += sorted(
+                  str(p) for p in build_dir.rglob("sdkconfig*") if p.is_file()
+              )
+              raise SystemExit(
+                  "Generated ESP-IDF sdkconfig not found. "
+                  "Expected sdkconfig.crowpanel-basic-50-v3; discovered: "
+                  + ", ".join(discovered)
+              )
+
+          config_path = Path(config_path)
+          config_text = config_path.read_text(encoding="utf-8")
+          active = {}
+          for raw in config_text.splitlines():
+              line = raw.strip()
+              if not line or line.startswith("#") or "=" not in line:
+                  continue
+              key, value = line.split("=", 1)
+              active[key] = value
+
+          expected = {
+              "CONFIG_ESP32S3_DATA_CACHE_LINE_64B": "y",
+              "CONFIG_ESP32S3_DATA_CACHE_LINE_SIZE": "64",
+          }
+          for key, value in expected.items():
+              actual = active.get(key)
+              if actual != value:
+                  raise SystemExit(
+                      f"Effective sdkconfig mismatch: {key}={actual!r}; expected {value!r}"
+                  )
+          for key in (
+              "CONFIG_ESP32S3_DATA_CACHE_LINE_16B",
+              "CONFIG_ESP32S3_DATA_CACHE_LINE_32B",
+          ):
+              if key in active and active[key] == "y":
+                  raise SystemExit(f"Conflicting cache-line option enabled: {key}=y")
+
+          digest = hashlib.sha256(config_text.encode("utf-8")).hexdigest()
+          print(f"Verified generated sdkconfig: {config_path}")
+          print("CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y")
+          print("CONFIG_ESP32S3_DATA_CACHE_LINE_SIZE=64")
+          print(f"sdkconfig SHA256: {digest}")
+          (build_dir / "effective-sdkconfig.txt").write_text(
+              f"Source: {config_path}\n"
+              "CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y\n"
+              "CONFIG_ESP32S3_DATA_CACHE_LINE_SIZE=64\n"
+              f"SHA256: {digest}\n",
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Run Arabic UTF-8 and lam-alef cursor tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I include \
+            test_native/text_entry_utf8_unit.cpp \
+            -o /tmp/text-entry-utf8-tests
+          /tmp/text-entry-utf8-tests
+
+      - name: Run native xBloom protocol tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I include \
+            test_native/protocol_unit.cpp src/xbloom_protocol.cpp \
+            -o /tmp/xbloom-protocol-tests
+          /tmp/xbloom-protocol-tests
+
+      - name: Verify firmware fits the Basic V3 partition
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          app = Path(".pio/build/crowpanel-basic-50-v3/firmware.bin")
+          factory = Path(".pio/build/crowpanel-basic-50-v3/firmware.factory.bin")
+          app_limit = 0x350000
+          if not app.is_file() or not factory.is_file():
+              raise SystemExit("Required firmware image is missing")
+          print(f"Application image: {app.stat().st_size} bytes")
+          print(f"Factory image: {factory.stat().st_size} bytes")
+          print(f"Factory app partition limit: {app_limit} bytes")
+          if app.stat().st_size > app_limit:
+              raise SystemExit("Application image exceeds the factory partition")
+          import hashlib
+          digest = hashlib.sha256(app.read_bytes()).hexdigest()
+          Path(".pio/build/crowpanel-basic-50-v3/firmware.sha256").write_text(
+              f"{digest}  firmware.bin\n", encoding="utf-8")
+          Path(".pio/build/crowpanel-basic-50-v3/build-info.txt").write_text(
+              "Board: Elecrow CrowPanel Basic 5.0 V3.0 (DIS07050H)\n"
+              "MCU: ESP32-S3-WROOM-1-N4R8\n"
+              "Flash: 4MB\nPSRAM: 8MB OPI\n"
+              f"Firmware size: {app.stat().st_size} bytes\n"
+              f"Factory partition limit: {app_limit} bytes\n"
+              f"SHA256: {digest}\n", encoding="utf-8")
+          PY
+
+      - name: Upload firmware and build metadata
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crowpanel-basic-50-v3-firmware
+          path: |
+            .pio/build/crowpanel-basic-50-v3/firmware.bin
+            .pio/build/crowpanel-basic-50-v3/firmware.factory.bin
+            .pio/build/crowpanel-basic-50-v3/bootloader.bin
+            .pio/build/crowpanel-basic-50-v3/partitions.bin
+            .pio/build/crowpanel-basic-50-v3/firmware.elf
+            .pio/build/crowpanel-basic-50-v3/firmware.sha256
+            .pio/build/crowpanel-basic-50-v3/effective-sdkconfig.txt
+            .pio/build/crowpanel-basic-50-v3/build-info.txt
+          if-no-files-found: error
+          retention-days: 90

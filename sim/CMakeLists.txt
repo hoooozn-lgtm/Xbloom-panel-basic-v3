@@ -20,3 +20,10 @@ add_executable(sim sim_main.cpp ../src/ui.cpp ../src/dotfx.cpp ../src/xbloom_pro
 target_compile_definitions(sim PRIVATE UI_SIM)
 set_source_files_properties(${FONTS} ../src/lv_mem_psram.c PROPERTIES COMPILE_DEFINITIONS LV_LVGL_H_INCLUDE_SIMPLE)
 target_link_libraries(sim lvgl)
+
+
+# Hardware-independent protocol regression tests.
+enable_testing()
+add_executable(protocol_unit ../test_native/protocol_unit.cpp ../src/xbloom_protocol.cpp)
+target_include_directories(protocol_unit PRIVATE ../include)
+add_test(NAME protocol_unit COMMAND protocol_unit)

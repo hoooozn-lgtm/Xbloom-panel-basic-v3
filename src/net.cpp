@@ -17,7 +17,8 @@ const char *HOST = "xbloom-panel";
 const char *TZ_RIYADH = "<+03>-3";  // POSIX TZ: UTC+3, no daylight saving
 
 Preferences prefs;
-SemaphoreHandle_t mtx;
+SemaphoreHandle_t mtx = nullptr;
+bool g_ready = false;
 WebServer server(80);
 
 // shared state (guarded by mtx where it's more than one word)
@@ -40,8 +41,13 @@ size_t g_upd_total = 0, g_upd_written = 0;
 uint8_t g_upd_probe[2];
 
 struct Lock {
-  Lock() { xSemaphoreTake(mtx, portMAX_DELAY); }
-  ~Lock() { xSemaphoreGive(mtx); }
+  bool held = false;
+  Lock() {
+    if (mtx) held = xSemaphoreTake(mtx, portMAX_DELAY) == pdTRUE;
+  }
+  ~Lock() {
+    if (held && mtx) xSemaphoreGive(mtx);
+  }
 };
 
 void set_err(const char *e) {
@@ -62,18 +68,22 @@ input[type=file]{width:100%;color:#fff}button{margin-top:20px;width:100%;border:
 font-size:17px;font-weight:600;background:#fff;color:#000}button:disabled{opacity:.4}
 .bar{height:8px;background:#2c2c2e;border-radius:4px;margin-top:20px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#34c759}
 #msg{margin-top:14px;min-height:22px;color:#aeaeb2}.err{color:#ff6b6b!important}.ok{color:#34c759!important}
-</style></head><body><main><h1>xBloom Panel</h1><p class="sub">Installed version %VER%</p>
-<div class="card"><label for="f">Choose the update file (<b>xbloom-panel-update.bin</b>)</label>
+</style></head><body><main><h1>xBloom Panel</h1><p class="sub" id="ver">Installed version %VER%</p>
+<div class="card"><label for="f" id="choose">Choose the update file (<b>xbloom-panel-update.bin</b>)</label>
 <input id="f" type="file" accept=".bin"><button id="b" disabled>Install update</button>
 <div class="bar"><i id="p"></i></div><div id="msg"></div></div></main><script>
 const f=document.getElementById('f'),b=document.getElementById('b'),p=document.getElementById('p'),m=document.getElementById('msg');
+const ar=(navigator.language||'').toLowerCase().startsWith('ar');
+if(ar){document.documentElement.lang='ar';document.documentElement.dir='rtl';
+document.getElementById('ver').textContent=document.getElementById('ver').textContent.replace('Installed version','الإصدار المثبت');
+document.getElementById('choose').innerHTML='اختر ملف التحديث (<b>xbloom-panel-update.bin</b>)';b.textContent='تثبيت التحديث';}
 f.onchange=()=>{b.disabled=!f.files.length;m.textContent='';m.className=''};
 b.onclick=()=>{const x=new XMLHttpRequest(),d=new FormData();d.append('fw',f.files[0]);b.disabled=f.disabled=true;
-m.className='';m.textContent='Uploading...';x.upload.onprogress=e=>{if(e.lengthComputable)p.style.width=(e.loaded/e.total*100)+'%'};
+m.className='';m.textContent=ar?'جار رفع الملف...':'Uploading...';x.upload.onprogress=e=>{if(e.lengthComputable)p.style.width=(e.loaded/e.total*100)+'%'};
 x.onload=()=>{let r={};try{r=JSON.parse(x.responseText)}catch(e){}
-if(x.status==200&&r.ok){p.style.width='100%';m.className='ok';m.textContent='Installed. The panel is restarting.'}
-else{m.className='err';m.textContent=r.error||('Failed ('+x.status+')');b.disabled=f.disabled=false}};
-x.onerror=()=>{m.className='err';m.textContent='Connection lost. Try again.';b.disabled=f.disabled=false};
+if(x.status==200&&r.ok){p.style.width='100%';m.className='ok';m.textContent=ar?'تم التثبيت. تجري إعادة تشغيل الشاشة.':'Installed. The panel is restarting.'}
+else{m.className='err';m.textContent=r.error||(ar?'فشل التثبيت ('+x.status+')':'Failed ('+x.status+')');b.disabled=f.disabled=false}};
+x.onerror=()=>{m.className='err';m.textContent=ar?'انقطع الاتصال. حاول مرة أخرى.':'Connection lost. Try again.';b.disabled=f.disabled=false};
 x.open('POST','/update');x.send(d)};
 </script></body></html>)HTML";
 
@@ -239,8 +249,17 @@ void update_state() {
       strlcpy(g_ip, WiFi.localIP().toString().c_str(), sizeof g_ip);
       g_state = net::Wifi::Connected;
       Serial.printf("[wifi] connected, %s\n", g_ip);
+      Serial.printf("[wifi-diag] RSSI %d dBm\n", WiFi.RSSI());
     }
+#if defined(WIFI_RGB_DIAG_SKIP_POST_CONNECT_SERVICES)
+    static bool reported = false;
+    if (!reported) {
+      Serial.println("[wifi-diag] connected; post-connect services intentionally skipped");
+      reported = true;
+    }
+#else
     start_services();
+#endif
     return;
   }
   if (g_state == net::Wifi::Connected) {  // dropped; auto-reconnect keeps trying
@@ -292,8 +311,18 @@ void net_task(void *) {
 namespace net {
 
 void begin() {
+  if (g_ready) return;
   mtx = xSemaphoreCreateMutex();
-  prefs.begin("panel", false);
+  if (!mtx) {
+    Serial.println("[wifi] mutex allocation failed; networking disabled");
+    return;
+  }
+  if (!prefs.begin("panel", false)) {
+    Serial.println("[wifi] preferences initialization failed; networking disabled");
+    vSemaphoreDelete(mtx);
+    mtx = nullptr;
+    return;
+  }
   g_pref_clock = prefs.getBool("clock", true);
   g_pref_night = prefs.getBool("night", false);
   g_pref_sleep = prefs.getInt("sleep", 3);
@@ -305,7 +334,15 @@ void begin() {
   WiFi.onEvent(on_wifi_event);
   if (g_ssid[0]) g_join_req = true;
   else WiFi.mode(WIFI_OFF);
-  xTaskCreatePinnedToCore(net_task, "net", 8192, nullptr, 2, nullptr, 0);
+  if (xTaskCreatePinnedToCore(net_task, "net", 8192, nullptr, 2, nullptr, 0) != pdPASS) {
+    Serial.println("[wifi] task creation failed; networking disabled");
+    prefs.end();
+    vSemaphoreDelete(mtx);
+    mtx = nullptr;
+    g_state = Wifi::Off;
+    return;
+  }
+  g_ready = true;
 }
 
 Wifi state() { return g_state; }
@@ -315,6 +352,7 @@ const char *hostname() { return g_host; }
 bool has_saved_network() { return g_ssid[0] != 0; }
 
 void join(const char *s, const char *p) {
+  if (!g_ready || !s || !*s) return;
   {
     Lock l;
     strlcpy(g_ssid, s, sizeof g_ssid);
@@ -326,14 +364,16 @@ void join(const char *s, const char *p) {
   g_join_req = true;
 }
 
-void forget() { g_forget_req = true; }
+void forget() { if (g_ready) g_forget_req = true; }
 
 void scan_start() {
+  if (!g_ready) return;
   g_scan_running = true;
   g_scan_req = true;
 }
 bool scan_running() { return g_scan_running; }
 int scan_results(Ap *out, int max) {
+  if (!g_ready || !out || max <= 0) return 0;
   Lock l;
   int n = min(max, g_n_aps);
   memcpy(out, g_aps, n * sizeof(Ap));

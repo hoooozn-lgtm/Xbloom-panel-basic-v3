@@ -1,13 +1,13 @@
 // xBloom Panel firmware for Elecrow CrowPanel Basic 5.0" DIS07050H V3.0.
 #include <Arduino.h>
 #include <Wire.h>
+#include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <lvgl.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_rgb.h>
-#include <freertos/FreeRTOS.h>
-#include <freertos/semphr.h>
-#include <lvgl.h>
 
-#include "LovyanGFX_Driver.h"
 #include <esp_heap_caps.h>
 #include <mbedtls/platform.h>
 #include <driver/ledc.h>
@@ -17,24 +17,65 @@
 #include "panel_net.h"
 #include "pins_config.h"
 #include "ui.h"
+#include "touch.h"
 
-static LGFX gfx;  // used for the GT911 touch controller only
 static esp_lcd_panel_handle_t rgb_panel = nullptr;
-static SemaphoreHandle_t vsync_sem = nullptr;
+static TaskHandle_t lvgl_task_handle = nullptr;
+static volatile uint32_t display_frame_complete_count = 0;
+static volatile uint32_t display_flush_count = 0;
+static volatile uint32_t display_flush_max_submit_ms = 0;
+static volatile uint32_t display_flush_wait_count = 0;
+static volatile uint32_t display_flush_max_wait_ms = 0;
+static volatile uint32_t display_flush_error_count = 0;
+static uint32_t display_lvgl_max_handler_ms = 0;
 
-static bool IRAM_ATTR on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
-  BaseType_t woken = pdFALSE;
-  xSemaphoreGiveFromISR(vsync_sem, &woken);
-  return woken == pdTRUE;
+// Test-only loop pacing: cap LVGL service cadence at approximately 30 Hz.
+static constexpr uint32_t DISPLAY_FRAME_PERIOD_US = 33333;
+static uint32_t display_max_loop_interval_us = 0;
+static uint32_t display_frame_overrun_count = 0;
+
+// ISR only notifies the Arduino loop task. LVGL APIs stay out of interrupt context.
+static bool IRAM_ATTR on_frame_buf_complete(
+    esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *user_ctx) {
+  (void)user_ctx;
+  ++display_frame_complete_count;
+  BaseType_t higher_priority_task_woken = pdFALSE;
+  if (lvgl_task_handle) vTaskNotifyGiveFromISR(lvgl_task_handle, &higher_priority_task_woken);
+  return higher_priority_task_woken == pdTRUE;
 }
 
-static void disp_flush(lv_display_t *disp, const lv_area_t *, uint8_t *px) {
+// LVGL DIRECT mode waits here until the RGB driver has finished using the old FB.
+static void disp_flush_wait(lv_display_t *disp) {
   if (lv_display_flush_is_last(disp)) {
-    xSemaphoreTake(vsync_sem, 0);
-    if (esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px) == ESP_OK)
-      xSemaphoreTake(vsync_sem, pdMS_TO_TICKS(100));
+    const uint32_t started_ms = millis();
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    const uint32_t elapsed = millis() - started_ms;
+    ++display_flush_wait_count;
+    if (elapsed > display_flush_max_wait_ms) display_flush_max_wait_ms = elapsed;
   }
   lv_display_flush_ready(disp);
+}
+
+static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
+  (void)area;
+  const uint32_t started_ms = millis();
+  if (!lv_display_flush_is_last(disp)) {
+    lv_display_flush_ready(disp);
+    return;
+  }
+  // Clear stale completion before queuing this full-frame buffer for display.
+  ulTaskNotifyTake(pdTRUE, 0);
+  const esp_err_t err = esp_lcd_panel_draw_bitmap(rgb_panel, 0, 0, LCD_H_RES, LCD_V_RES, px);
+  if (err != ESP_OK) {
+    ++display_flush_error_count;
+    Serial.printf("[display] framebuffer submit failed: %s\n", esp_err_to_name(err));
+    // Wake the flush-wait callback so LVGL can release this failed frame once.
+    if (lvgl_task_handle) xTaskNotifyGive(lvgl_task_handle);
+    return;
+  }
+  ++display_flush_count;
+  const uint32_t elapsed = millis() - started_ms;
+  if (elapsed > display_flush_max_submit_ms) display_flush_max_submit_ms = elapsed;
 }
 
 // ---------------------------------------------------------------------------
@@ -72,21 +113,38 @@ static void wake_screen() {
   set_screen(Screen::On);
 }
 
+static bool touch_log_down = false;
+
 static void touch_read(lv_indev_t *, lv_indev_data_t *data) {
-  lgfx::touch_point_t p;
-  const bool pressed = gfx._touch_instance.getTouchRaw(&p, 1);
+  // Elecrow's V3.0 PlatformIO driver returns panel-oriented 800x480 points.
+  // It probes GT911 directly and acknowledges only fresh controller frames.
+  static int16_t last_x = 0;
+  static int16_t last_y = 0;
+  const bool pressed = touch_read_point(last_x, last_y);
+
   if (pressed && screen != Screen::On) {
     swallow_touch = true;
     wake_screen();
   }
-  if (!pressed) swallow_touch = false;
+  if (!pressed) {
+    swallow_touch = false;
+    touch_log_down = false;
+  }
+
   if (pressed && !swallow_touch) {
     data->state = LV_INDEV_STATE_PRESSED;
-    data->point.x = p.x;
-    data->point.y = p.y;
+    data->point.x = last_x;
+    data->point.y = last_y;
+    if (!touch_log_down) {
+      Serial.printf("[touch] GT911 x=%d y=%d\n", last_x, last_y);
+      touch_log_down = true;
+    }
   } else {
     data->state = LV_INDEV_STATE_RELEASED;
+    data->point.x = last_x;
+    data->point.y = last_y;
   }
+  data->continue_reading = false;
 }
 
 static void update_screen_power() {
@@ -109,55 +167,25 @@ static void update_screen_power() {
 
 static uint32_t tick_ms() { return millis(); }
 
-static bool i2c_present(uint8_t addr) {
-  Wire.beginTransmission(addr);
-  return Wire.endTransmission() == 0;
-}
-
-static bool pca9557_write(uint8_t reg, uint8_t value) {
-  Wire.beginTransmission(0x18);
-  Wire.write(reg);
-  Wire.write(value);
-  return Wire.endTransmission() == 0;
-}
-
 static void bring_up_power_and_touch() {
-  // V3.0 touch timing controller (PCA9557 @ 0x18), as in Elecrow's sample.
+  // One I2C initialization only. Elecrow's V3.0 touch driver performs the
+  // exact PCA9557 reset sequence, probes both GT911 addresses, and reads
+  // fresh point frames without rewriting the controller configuration.
   Wire.begin(19, 20);
   Wire.setClock(400000);
   delay(50);
-  if (!i2c_present(0x18)) {
-    Serial.println("[board] PCA9557 not detected at 0x18");
-  } else {
-    // Configuration register 0x03: all outputs; output register 0x01:
-    // IO0/IO1 low, then IO0 high to release the GT911 timing/reset line.
-    const bool ok = pca9557_write(0x03, 0x00) &&
-                    pca9557_write(0x01, 0x00);
-    delay(20);
-    const bool released = pca9557_write(0x01, 0x01);
-    delay(100);
-    const bool input = pca9557_write(0x03, 0x02); // IO1 input
-    if (!ok || !released || !input) Serial.println("[board] PCA9557 sequence write failed");
-    else Serial.println("[board] PCA9557 touch timing ready");
-  }
-
-  // GPIO38 is held low as in Elecrow's Basic V3.0 initialization example.
-  pinMode(38, OUTPUT);
-  digitalWrite(38, LOW);
+  touch_init();
 
   // Active-high backlight PWM on GPIO2; retain the UI's dim/clock/off states.
   if (!ledcAttach(2, 5000, 8)) Serial.println("[board] GPIO2 LEDC attach failed");
   backlight(BL_ON);
-
-  if (!gfx._touch_instance.init()) Serial.println("[touch] GT911 init failed");
-  else Serial.println("[touch] GT911 initialized");
 }
 
 static void bring_up_display() {
-  vsync_sem = xSemaphoreCreateBinary();
+  // Native ESP-IDF RGB pipeline with two full-screen PSRAM framebuffers.
+  // Keep Build #329's 15 MHz PCLK and the existing Basic V3 sync timings.
   esp_lcd_rgb_panel_config_t cfg = {};
-  cfg.clk_src = LCD_CLK_SRC_DEFAULT;
-  // Elecrow Basic 5.0 V3.0 timing: 15 MHz RGB clock.
+  cfg.clk_src = LCD_CLK_SRC_PLL160M;
   cfg.timings.pclk_hz = 15000000;
   cfg.timings.h_res = LCD_H_RES;
   cfg.timings.v_res = LCD_V_RES;
@@ -173,8 +201,6 @@ static void bring_up_display() {
   cfg.data_width = 16;
   cfg.bits_per_pixel = 16;
   cfg.num_fbs = 2;
-  // 10 lines (as in Espressif's RGB example): the two bounce buffers live in the small
-  // internal RAM, which Wi-Fi + TLS also need to reach xBloom.
   cfg.bounce_buffer_size_px = LCD_H_RES * 10;
   cfg.dma_burst_size = 64;
   cfg.hsync_gpio_num = GPIO_NUM_39;
@@ -185,28 +211,37 @@ static void bring_up_display() {
   const int pins[16] = {8, 3, 46, 9, 1, 5, 6, 7, 15, 16, 4, 45, 48, 47, 21, 14};
   for (int i = 0; i < 16; ++i) cfg.data_gpio_nums[i] = pins[i];
   cfg.flags.fb_in_psram = 1;
-  cfg.flags.bb_invalidate_cache = 1;
 
   ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&cfg, &rgb_panel));
-  esp_lcd_rgb_panel_event_callbacks_t cbs = {};
-  cbs.on_vsync = on_vsync;
-  ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &cbs, nullptr));
   ESP_ERROR_CHECK(esp_lcd_panel_reset(rgb_panel));
   ESP_ERROR_CHECK(esp_lcd_panel_init(rgb_panel));
 
   lv_init();
   lv_tick_set_cb(tick_ms);
 
-  const size_t fb_size = LCD_H_RES * LCD_V_RES * sizeof(uint16_t);
-  void *fb1 = nullptr, *fb2 = nullptr;
+  void *fb1 = nullptr;
+  void *fb2 = nullptr;
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_get_frame_buffer(rgb_panel, 2, &fb1, &fb2));
-  memset(fb1, 0, fb_size);
-  memset(fb2, 0, fb_size);
+  if (!fb1 || !fb2) {
+    Serial.println("[display] RGB framebuffer allocation returned null");
+    abort();
+  }
+  const size_t framebuffer_size = LCD_H_RES * LCD_V_RES * sizeof(uint16_t);
+  memset(fb1, 0, framebuffer_size);
+  memset(fb2, 0, framebuffer_size);
 
   lv_display_t *d = lv_display_create(LCD_H_RES, LCD_V_RES);
+  lv_display_set_user_data(d, rgb_panel);
   lv_display_set_color_format(d, LV_COLOR_FORMAT_RGB565);
   lv_display_set_flush_cb(d, disp_flush);
-  lv_display_set_buffers(d, fb1, fb2, fb_size, LV_DISPLAY_RENDER_MODE_DIRECT);
+  lv_display_set_flush_wait_cb(d, disp_flush_wait);
+  lv_display_set_buffers(d, fb1, fb2, framebuffer_size, LV_DISPLAY_RENDER_MODE_DIRECT);
+
+  esp_lcd_rgb_panel_event_callbacks_t callbacks = {};
+  callbacks.on_frame_buf_complete = on_frame_buf_complete;
+  ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(rgb_panel, &callbacks, nullptr));
+  Serial.printf("[display] esp_lcd RGB ready, %ux%u, RGB565, PCLK=15MHz, dual framebuffer\n",
+                (unsigned)LCD_H_RES, (unsigned)LCD_V_RES);
 
   lv_indev_t *in = lv_indev_create();
   lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
@@ -239,8 +274,61 @@ void setup() {
 }
 
 void loop() {
+  const int64_t loop_started_us = esp_timer_get_time();
+  static int64_t previous_loop_started_us = 0;
+  if (previous_loop_started_us != 0) {
+    const uint32_t interval_us = (uint32_t)(loop_started_us - previous_loop_started_us);
+    if (interval_us > display_max_loop_interval_us) display_max_loop_interval_us = interval_us;
+  }
+  previous_loop_started_us = loop_started_us;
+
+  static uint32_t last_display_diag_ms = 0;
+  if (millis() - last_display_diag_ms >= 1000) {
+    last_display_diag_ms = millis();
+    const uint32_t completed = display_frame_complete_count;
+    const uint32_t flushes = display_flush_count;
+    const uint32_t errors = display_flush_error_count;
+    const uint32_t max_submit_ms = display_flush_max_submit_ms;
+    const uint32_t wait_count = display_flush_wait_count;
+    const uint32_t max_wait_ms = display_flush_max_wait_ms;
+    const uint32_t max_handler_ms = display_lvgl_max_handler_ms;
+    const uint32_t max_loop_interval_us = display_max_loop_interval_us;
+    const uint32_t frame_overruns = display_frame_overrun_count;
+    display_frame_complete_count = 0;
+    display_flush_count = 0;
+    display_flush_error_count = 0;
+    display_flush_max_submit_ms = 0;
+    display_flush_wait_count = 0;
+    display_flush_max_wait_ms = 0;
+    display_lvgl_max_handler_ms = 0;
+    display_max_loop_interval_us = 0;
+    display_frame_overrun_count = 0;
+    Serial.printf("[display-diag] target_fps=30 max_loop_interval_us=%u frame_overruns=%u frames_done=%u frames_submitted=%u errors=%u max_submit_ms=%u waits=%u max_wait_ms=%u max_lvgl_ms=%u internal_free=%u internal_largest=%u psram_free=%u\n",
+                  max_loop_interval_us, frame_overruns, completed, flushes, errors, max_submit_ms, wait_count, max_wait_ms, max_handler_ms,
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  }
+
   ui::tick();
   update_screen_power();
+  lvgl_task_handle = xTaskGetCurrentTaskHandle();
+  const uint32_t lvgl_started_ms = millis();
   lv_timer_handler();
-  delay(2);
+  const uint32_t lvgl_elapsed_ms = millis() - lvgl_started_ms;
+  if (lvgl_elapsed_ms > display_lvgl_max_handler_ms) display_lvgl_max_handler_ms = lvgl_elapsed_ms;
+
+  // Pace loop starts to 33.333 ms. If LVGL work overruns, do not add a
+  // compensating delay; count the miss so diagnostics expose the overload.
+  const int64_t elapsed_us = esp_timer_get_time() - loop_started_us;
+  if (elapsed_us >= DISPLAY_FRAME_PERIOD_US) {
+    ++display_frame_overrun_count;
+  } else {
+    const uint32_t remaining_us = DISPLAY_FRAME_PERIOD_US - (uint32_t)elapsed_us;
+    if (remaining_us >= 1000) delay(remaining_us / 1000);
+    const int64_t after_delay_us = esp_timer_get_time() - loop_started_us;
+    if (after_delay_us < DISPLAY_FRAME_PERIOD_US) {
+      delayMicroseconds(DISPLAY_FRAME_PERIOD_US - (uint32_t)after_delay_us);
+    }
+  }
 }

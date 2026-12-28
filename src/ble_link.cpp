@@ -19,6 +19,7 @@ struct RawNotify {
 QueueHandle_t q_raw;   // NimBLE host task -> BLE task
 QueueHandle_t q_cmd;   // UI -> BLE task
 QueueHandle_t q_ui;    // BLE task -> UI
+bool g_ready = false;
 
 volatile LinkState g_state = LinkState::Idle;
 NimBLEClient *g_client = nullptr;
@@ -35,7 +36,9 @@ uint32_t g_echo_refusal = 0;
 const uint32_t STEP_TIMEOUT_MS = 3000;
 const int STEP_ATTEMPTS = 2;
 
-void ui_send(const UiEvent &e) { xQueueSend(q_ui, &e, 0); }
+void ui_send(const UiEvent &e) {
+  if (q_ui) (void)xQueueSend(q_ui, &e, 0);
+}
 
 void ui_msg(UiEvType t, const char *msg, int32_t i = 0, bool ok = true) {
   UiEvent e;
@@ -52,10 +55,13 @@ void set_state(LinkState s, const char *name = nullptr) {
 }
 
 void on_notify(NimBLERemoteCharacteristic *, uint8_t *data, size_t len, bool) {
+  if (!q_raw || !data || len == 0) return;
   RawNotify r;
   r.len = (uint16_t)min(len, sizeof(r.data));
   memcpy(r.data, data, r.len);
-  xQueueSend(q_raw, &r, 0);  // never block the BLE host task
+  // Never block the NimBLE host task. A full queue drops this notification;
+  // the assembler will reject incomplete frames rather than touching invalid memory.
+  (void)xQueueSend(q_raw, &r, 0);
 }
 
 void handle_frame(const Bytes &frame) {
@@ -197,6 +203,10 @@ void run_cmd(const BleCmd &c) {
 
 const NimBLEAdvertisedDevice *scan_for_xbloom() {
   NimBLEScan *scan = NimBLEDevice::getScan();
+  if (!scan) {
+    Serial.println("[ble] scan interface unavailable");
+    return nullptr;
+  }
   scan->setActiveScan(true);
   scan->setInterval(100);
   scan->setWindow(90);
@@ -210,8 +220,13 @@ const NimBLEAdvertisedDevice *scan_for_xbloom() {
 }
 
 bool connect_to(const NimBLEAdvertisedDevice *dev) {
+  if (!dev) return false;
   if (!g_client) {
     g_client = NimBLEDevice::createClient();
+    if (!g_client) {
+      Serial.println("[ble] client allocation failed");
+      return false;
+    }
     g_client->setConnectionParams(12, 24, 0, 400);
     g_client->setConnectTimeout(8000);
   }
@@ -242,6 +257,9 @@ void ble_task(void *) {
   for (;;) {
     if (!g_client || !g_client->isConnected()) {
       if (g_state == LinkState::Connected) Serial.println("[ble] disconnected");
+      g_tx = nullptr;
+      g_sleeping = false;
+      g_asm.reset();
       set_state(LinkState::Scanning);
       const NimBLEAdvertisedDevice *dev = scan_for_xbloom();
       if (!dev) {
@@ -270,15 +288,30 @@ void ble_task(void *) {
 namespace ble_link {
 
 void begin() {
+  if (g_ready) return;
   q_raw = xQueueCreate(16, sizeof(RawNotify));  // internal RAM is scarce; 16 is plenty
   q_cmd = xQueueCreate(8, sizeof(BleCmd));
   q_ui = xQueueCreate(64, sizeof(UiEvent));
+  if (!q_raw || !q_cmd || !q_ui) {
+    Serial.println("[ble] queue allocation failed; Bluetooth disabled");
+    if (q_raw) vQueueDelete(q_raw);
+    if (q_cmd) vQueueDelete(q_cmd);
+    if (q_ui) vQueueDelete(q_ui);
+    q_raw = q_cmd = q_ui = nullptr;
+    return;
+  }
   // core 0 (UI/LVGL runs on core 1); big stack for std::function + vectors
-  xTaskCreatePinnedToCore(ble_task, "ble", 8192, nullptr, 3, nullptr, 0);
+  if (xTaskCreatePinnedToCore(ble_task, "ble", 8192, nullptr, 3, nullptr, 0) != pdPASS) {
+    Serial.println("[ble] task creation failed; Bluetooth disabled");
+    vQueueDelete(q_raw); vQueueDelete(q_cmd); vQueueDelete(q_ui);
+    q_raw = q_cmd = q_ui = nullptr;
+    return;
+  }
+  g_ready = true;
 }
 
-bool post(const BleCmd &c) { return xQueueSend(q_cmd, &c, 0) == pdTRUE; }
-bool poll(UiEvent &e) { return xQueueReceive(q_ui, &e, 0) == pdTRUE; }
+bool post(const BleCmd &c) { return g_ready && xQueueSend(q_cmd, &c, 0) == pdTRUE; }
+bool poll(UiEvent &e) { return g_ready && xQueueReceive(q_ui, &e, 0) == pdTRUE; }
 LinkState state() { return g_state; }
 
 }  // namespace ble_link

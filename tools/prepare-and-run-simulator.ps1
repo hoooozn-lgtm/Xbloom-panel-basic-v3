@@ -26,6 +26,8 @@ cmake -S (Join-Path $Root 'sim') -B $Build "-DLVGL_DIR=$Lvgl" "-DARDUINOJSON_DIR
 if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed' }
 cmake --build $Build --config Release
 if ($LASTEXITCODE -ne 0) { throw 'Simulator compilation failed' }
+ctest --test-dir $Build -C Release --output-on-failure
+if ($LASTEXITCODE -ne 0) { throw 'Protocol regression tests failed' }
 $Exe = Join-Path $Build 'sim.exe'
 if (-not (Test-Path $Exe)) { $Exe = Join-Path (Join-Path $Build 'Release') 'sim.exe' }
 if (-not (Test-Path $Exe)) { throw 'Could not find simulator executable' }
@@ -34,7 +36,11 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
 Push-Location $Out
 try {
   & $Exe
-  if ($LASTEXITCODE -ne 0) { throw 'Simulator execution failed' }
+  if ($LASTEXITCODE -ne 0) { throw 'Main simulator run failed' }
+  & $Exe detail
+  if ($LASTEXITCODE -ne 0) { throw 'Recipe detail simulator run failed' }
+  & $Exe settings
+  if ($LASTEXITCODE -ne 0) { throw 'Settings simulator run failed' }
   Write-Host "Preview images created in: $Out" -ForegroundColor Green
-  Write-Host 'Open 1_home.ppm and 2_recipes.ppm with an image viewer that supports PPM, or convert them to PNG.'
+  Write-Host 'Review 1_home.ppm, 2_recipes.ppm, d1_detail.ppm, st_settings.ppm and st_clock.ppm.'
 } finally { Pop-Location }
